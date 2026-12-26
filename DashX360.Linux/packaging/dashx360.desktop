@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=DashX360
+Comment=Game and media dashboard with controller navigation
+Exec=dashx360
+Icon=dashx360
+Terminal=false
+Categories=Game;

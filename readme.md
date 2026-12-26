@@ -23,6 +23,10 @@ https://youtube.com/@zivvoz
 The Blades recreation is still being improved, and some animations and smaller visual details may change in future versions.
 
 
+## Linux (CachyOS / Arch)
+
+See the [native Linux port and PKGBUILD](DashX360.Linux/README.md).
+
 ## Features
 
 - Xbox 360-inspired Metro dashboard tabs for games, apps, music, video, social, Bing, and settings
