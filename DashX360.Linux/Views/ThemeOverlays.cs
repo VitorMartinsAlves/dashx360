@@ -64,7 +64,6 @@ public sealed class ThemeSwatch : Control
 
 public sealed class ThemePickerOverlay : OverlayBase
 {
-    private readonly ListColumn _list = null!;
     private readonly Dictionary<TileButton, DashboardTheme> _rowThemes = new();
     private readonly List<(DashboardTheme theme, StyleKind kind, ThemeSwatch swatch)> _swatches = new();
     private TextBlock _previewTitle = null!;
@@ -252,7 +251,6 @@ public sealed class ThemeCreatorOverlay : FieldOverlayBase
     private readonly Dictionary<string, RowVisual> _rows = new();
     private string _name = "";
     private ThemeSwatch _swatch = null!;
-    private RowVisual? _previewHint;
 
     private static readonly (string key, string label, string section)[] Sections =
     {

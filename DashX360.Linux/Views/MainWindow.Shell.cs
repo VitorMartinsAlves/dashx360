@@ -47,6 +47,16 @@ public sealed partial class MainWindow
         WindowState = _store.Settings.StartFullscreen ? WindowState.FullScreen : WindowState.Normal;
     }
 
+    public void ApplyImportedSettings()
+    {
+        _inBlades = WantsBlades;
+        if (_inBlades) GetBladesView().SetBlade(_bladeIndex, animate: false);
+        _bladesHost.IsVisible = _inBlades;
+        _metroLayer.IsVisible = !_inBlades;
+        ApplyTabChrome(_tab, silent: true);
+        ApplyWindowModeFromSettings();
+    }
+
     private void StartBootSequence()
     {
         _bootHost.IsVisible = true;

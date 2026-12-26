@@ -24,6 +24,7 @@ public abstract class OverlayBase : Canvas
         Width = 1280;
         Height = 720;
         ClipToBounds = true;
+        Background = Brushes.Transparent;
         Focus.PlaySound = name => { if (PlayFocusSound) Shell.PlaySound(SoundScope == "guide" ? "guide-hover" : "focus"); };
         Focus.SelectionChanged = item =>
         {

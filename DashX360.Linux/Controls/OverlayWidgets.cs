@@ -175,7 +175,7 @@ public sealed class IconTile : Control
             ctx.DrawRectangle(Ui.VGradient(top, bottom), new Pen(new SolidColorBrush(Color.FromArgb(90, 255, 255, 255)), 1), new Rect(0.5, 0.5, w - 1, h - 1), r, r);
         }
         if (!string.IsNullOrEmpty(Icon))
-            IconRenderer.Draw(ctx, Icon, w / 2, h / 2, Math.Min(w, h) * IconScale, Brushes.White, bottom);
+            IconRenderer.Draw(ctx, Icon, w / 2, h / 2, Math.Min(w, h) * IconScale, Brushes.White, Ui.B(bottom));
     }
 }
 
@@ -225,6 +225,7 @@ public sealed class ListColumn
     public double Spacing { get; set; } = 6;
     public double RowWidth { get; set; }
     public double DesignX { get; set; }
+    public double DesignY { get; set; }
 
     public ListColumn(FocusGroup group, double width, Action<string>? playSound = null, double cursor = 0)
     {
@@ -264,7 +265,7 @@ public sealed class ListColumn
         var button = new TileButton(visual, Brushes.Transparent, 4, null, 0, true)
         {
             SoftFocus = true,
-            DesignBounds = new Rect(DesignX, Cursor, RowWidth, height),
+            DesignBounds = new Rect(DesignX, DesignY + Cursor, RowWidth, height),
             Width = RowWidth,
             Height = height
         };
@@ -298,7 +299,7 @@ public sealed class ListColumn
     {
         var button = new TileButton(content, Brushes.Transparent, 4, null, 0, true)
         {
-            DesignBounds = new Rect(DesignX, Cursor, RowWidth, height),
+            DesignBounds = new Rect(DesignX, DesignY + Cursor, RowWidth, height),
             Width = RowWidth,
             Height = height
         };

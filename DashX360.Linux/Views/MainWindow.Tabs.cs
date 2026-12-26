@@ -227,8 +227,7 @@ public sealed partial class MainWindow
         var fieldVisual = new BingSearchVisual();
         var tile = new TileButton(fieldVisual, Brushes.Transparent, 0, null, 0, true)
         {
-            DesignBounds = new Rect(0, 0, 806, 86),
-            OnFocus = () => group.FocusItem(tile)
+            DesignBounds = new Rect(0, 0, 806, 86)
         };
         tile.OnFocus = () => group.FocusItem(tile);
         tile.Activated = () => { if (!TryLaunchTileOverride("bing.search")) OpenSearch(""); };
@@ -244,12 +243,12 @@ public sealed partial class MainWindow
         {
             var query = s;
             var chip = BuildSuggestionChip(s, () => { if (!TryLaunchTileOverride("bing.search")) OpenSearch(query); });
-            Ui.Place(chip, sx, 430, 0, 36);
+            Ui.Place(chip, sx, 430, EstimateChipWidth(s), 36);
             canvas.Children.Add(chip);
             sx += EstimateChipWidth(s) + 14;
         }
         var hint = Ui.ShadowTx("Search the web with Bing — press A to open the on-screen keyboard", 17, Ui.B("#D9FFFFFF"));
-        Ui.Place(hint, 306, 492, 700, 30);
+        Ui.Place(hint, 306, 475, 700, 25);
         canvas.Children.Add(hint);
         return canvas;
     }

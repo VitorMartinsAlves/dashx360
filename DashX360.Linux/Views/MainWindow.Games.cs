@@ -1,4 +1,5 @@
 using Avalonia.Threading;
+using DashX360.Linux.Controls;
 using DashX360.Linux.Core;
 using DashX360.Linux.Services;
 
@@ -35,7 +36,8 @@ public sealed partial class MainWindow
     {
         if (!_revealed) return;
         ShowToast("Launching " + game.Title, game.IsSteamGame ? "Steam · " + game.SteamAppId : "Game started", "play");
-        if (_store.Settings.MinimizeOnGameLaunch && !_forceWindowed && WindowState != Avalonia.Controls.WindowState.Minimized)
+        if (!game.IsSteamGame && _store.Settings.MinimizeOnGameLaunch && !_forceWindowed &&
+            WindowState != Avalonia.Controls.WindowState.Minimized)
         {
             _stateBeforeGame = WindowState;
             _minimizedForGame = true;
@@ -56,9 +58,7 @@ public sealed partial class MainWindow
             _minimizedForGame = false;
             try
             {
-                WindowState = _store.Settings.StartFullscreen && !_forceWindowed
-                    ? Avalonia.Controls.WindowState.FullScreen
-                    : Avalonia.Controls.WindowState.Normal;
+                WindowState = _stateBeforeGame;
                 Activate();
             }
             catch { }

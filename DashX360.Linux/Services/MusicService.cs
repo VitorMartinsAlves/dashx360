@@ -39,6 +39,7 @@ public sealed class MusicService : IDisposable
 
     public event Action? TracksChanged;
     public event Action? StateChanged;
+    public Action<Action> PlaybackDispatcher { get; set; } = action => action();
 
     public MusicService(AppDataStore store, AudioEngine audio)
     {
@@ -258,9 +259,8 @@ public sealed class MusicService : IDisposable
             _currentIndex = index;
             track = _tracks[index];
         }
-        _audio.PlayMusicFile(track.FilePath, startSeconds);
-        _isPlaying = true;
-        _playbackState = "Playing";
+        _isPlaying = _audio.PlayMusicFile(track.FilePath, startSeconds);
+        _playbackState = _isPlaying ? "Playing" : "Unable to play this track";
         StateChanged?.Invoke();
     }
 
@@ -357,10 +357,20 @@ public sealed class MusicService : IDisposable
     public double PositionSeconds => _audio.MusicPositionSeconds;
     public double DurationSeconds => CurrentTrack?.Duration.TotalSeconds ?? 0;
 
-    private void OnAudioEnded()
+    private void OnAudioEnded(bool decoded)
     {
-        if (!_isPlaying) return;
-        Next(fromEnd: true);
+        PlaybackDispatcher(() =>
+        {
+            if (!_isPlaying || _audio.MusicActive) return;
+            if (decoded)
+            {
+                Next(fromEnd: true);
+                return;
+            }
+            _isPlaying = false;
+            _playbackState = "Unable to decode this track";
+            StateChanged?.Invoke();
+        });
     }
 
     public void Dispose()

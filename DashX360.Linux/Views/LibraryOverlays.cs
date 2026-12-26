@@ -107,7 +107,7 @@ public sealed class CoverCardVisual : Control
                 var bottom = Color.FromRgb(12, 18, 22);
                 if (Game != null)
                 {
-                    int hash = Math.Abs((Game.Title ?? "?").GetHashCode());
+                    int hash = (Game.Title ?? "?").GetHashCode() & int.MaxValue;
                     var hue = Color.FromRgb((byte)(40 + hash % 110), (byte)(70 + hash / 7 % 100), (byte)(80 + hash / 13 % 110));
                     top = Ui.Blend(hue, Colors.Black, 0.25);
                     bottom = Ui.Blend(hue, Colors.Black, 0.75);
@@ -136,7 +136,7 @@ public sealed class CoverCardVisual : Control
             ctx.FillRectangle(shade, new Rect(0, h - stripH, w, stripH));
             if (Game != null)
             {
-                var title = Draw.Text(Game.Title, Compact ? 13.5 : 14.5, Brushes.White, FontWeight.SemiBold, w - 20);
+                var title = Draw.Text(Game.Title ?? "", Compact ? 13.5 : 14.5, Brushes.White, FontWeight.SemiBold, w - 20);
                 ctx.DrawText(title, new Point(10, h - title.Height - 10));
                 if (!Compact)
                 {
@@ -534,9 +534,9 @@ public sealed class MyGamesOverlay : OverlayBase
 // ============================================================================================
 public sealed class MyAppsOverlay : OverlayBase
 {
-    private sealed record BuiltInApp(string Title, string Brand, string Url, Color Color, string? Image, string? Icon, Color TitleColor);
+    internal sealed record BuiltInApp(string Title, string Brand, string Url, Color Color, string? Image, string? Icon, Color TitleColor);
 
-    private static readonly BuiltInApp[] BuiltIns =
+    internal static readonly BuiltInApp[] BuiltIns =
     {
         new("HBO GO", "HBO GO", "https://www.max.com/", Color.FromRgb(18, 18, 20), "Assets/Tiles/hbogoapps.jpg", null, Colors.White),
         new("Netflix", "NETFLIX", "https://www.netflix.com/", Color.FromRgb(18, 18, 18), "Assets/Tiles/netflixapps.png", null, Colors.White),
@@ -551,7 +551,6 @@ public sealed class MyAppsOverlay : OverlayBase
     };
 
     private string _filter = "all"; // all, pinned, web
-    private int _sort;
     private string _selectedKey = string.Empty;
     private readonly Dictionary<TileButton, string> _keys = new();
     private int _firstCardIndex;

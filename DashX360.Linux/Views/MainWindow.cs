@@ -60,8 +60,6 @@ public sealed partial class MainWindow : Window
     private bool _revealed;
     private bool _forceWindowed;
     private bool _noBoot;
-    private bool _skipNextStartupSound;
-    private bool _updatingSettings;
     private string? _debugOpen;
     private string? _debugDetails;
 
@@ -98,6 +96,10 @@ public sealed partial class MainWindow : Window
         HookLauncherEvents();
         _controller = new ControllerService(OnControllerAction, () => _store.Settings.EnableControllerInput);
         _controller.ConnectionChanged += OnControllerConnectionChanged;
+        _music.PlaybackDispatcher = action => Dispatcher.UIThread.Post(() =>
+        {
+            if (!_closingDone) action();
+        });
         _music.StateChanged += () => Dispatcher.UIThread.Post(OnMusicStateChanged);
         _music.TracksChanged += () => Dispatcher.UIThread.Post(OnMusicTracksChanged);
 
@@ -142,7 +144,7 @@ public sealed partial class MainWindow : Window
         _root = new Canvas { Width = 1280, Height = 720, ClipToBounds = true, Background = Brushes.Black };
 
         _bgHost = new Canvas { Width = 1280, Height = 720, ClipToBounds = true };
-        _bg = new TabBackground { Width = 1280, Height = 720, TabIndex = _tab };
+        _bg = new TabBackground { Width = 1280, Height = 720, DashboardTab = _tab };
         _bgHost.Children.Add(_bg);
         _root.Children.Add(_bgHost);
 
@@ -162,8 +164,6 @@ public sealed partial class MainWindow : Window
 
         _bladesHost = new Canvas { Width = 1280, Height = 720, IsVisible = false };
         _root.Children.Add(_bladesHost);
-        _blades = new BladesView(this);
-        _bladesHost.Children.Add(_blades);
 
         _overlayHost = new Canvas { Width = 1280, Height = 720, IsHitTestVisible = true };
         _root.Children.Add(_overlayHost);
@@ -356,7 +356,7 @@ public sealed partial class MainWindow : Window
             _inBlades = true;
             _metroLayer.IsVisible = false;
             _bladesHost.IsVisible = true;
-            _blades!.SetBlade(_bladeIndex, silent: true);
+            GetBladesView().SetBlade(_bladeIndex, animate: false);
             UpdateBackground();
         }
         else
@@ -364,7 +364,7 @@ public sealed partial class MainWindow : Window
             _inBlades = false;
             _bladesHost.IsVisible = false;
             _metroLayer.IsVisible = true;
-            ApplyTabChrome(1, silent: true);
+            ApplyTabChrome(_tab, silent: true);
         }
 
         if (_noBoot)
@@ -420,7 +420,7 @@ public sealed partial class MainWindow : Window
             _bladesHost.IsVisible = true;
             _blades?.PlayStartupReveal();
         }
-        if (playStartup && !_skipNextStartupSound)
+        if (playStartup)
             _audio.Play("startup");
         _lastActivity = DateTimeOffset.Now;
         UpdateFooter();
@@ -452,9 +452,11 @@ public sealed partial class MainWindow : Window
     private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
         if (_closingDone) return;
-        if (_store.Settings.ConfirmOnExit && !_forceWindowed && _revealed && _overlay == null && !AppPaths.HasSwitch("--no-confirm") && false)
+        if (_store.Settings.ConfirmOnExit && !_exitConfirmed && _revealed && !AppPaths.HasSwitch("--no-confirm"))
         {
-            // Reserved for an explicit exit confirmation; desktop closing should stay immediate.
+            e.Cancel = true;
+            RequestExit();
+            return;
         }
         _closingDone = true;
         try { _clock.Stop(); } catch { }
@@ -470,7 +472,7 @@ public sealed partial class MainWindow : Window
     // ---------- Background ----------
     public void UpdateBackground()
     {
-        _bg.TabIndex = _tab;
+        _bg.DashboardTab = _tab;
         var theme = _store.SelectedTheme;
         bool custom = !theme.IsBuiltIn;
         string key = TabNames[Math.Clamp(_tab, 0, 7)];
@@ -498,7 +500,7 @@ public sealed partial class MainWindow : Window
     {
         Dispatcher.UIThread.Post(() =>
         {
-            if (_closingDone) return;
+            if (_closingDone || !IsActive) return;
             MarkActivity();
             DispatchAction(action);
         });
@@ -592,7 +594,11 @@ public sealed partial class MainWindow : Window
 
     private void DispatchAction(DashboardAction action)
     {
-        if (!_revealed) return;
+        if (!_revealed)
+        {
+            if (action is DashboardAction.Accept or DashboardAction.Back) _boot?.Skip();
+            return;
+        }
         if (_activeOverlay != null)
         {
             if (action == DashboardAction.Guide)
@@ -688,8 +694,9 @@ public sealed partial class MainWindow : Window
         _metroLayer.IsVisible = false;
         _bladesHost.IsVisible = true;
         _bladeIndex = blade;
-        _blades?.SetBlade(blade, false);
-        _blades?.PlayStartupReveal();
+        var view = GetBladesView();
+        view.SetBlade(blade, false);
+        view.PlayStartupReveal();
         UpdateBackground();
         UpdateFooter();
     }
@@ -698,6 +705,14 @@ public sealed partial class MainWindow : Window
     {
         if (WantsBlades) ExitBladesToMetro(7);
         else EnterBlades(2);
+    }
+
+    private BladesView GetBladesView()
+    {
+        if (_blades != null) return _blades;
+        _blades = new BladesView(this);
+        _bladesHost.Children.Add(_blades);
+        return _blades;
     }
 
     // ---------- File pickers ----------

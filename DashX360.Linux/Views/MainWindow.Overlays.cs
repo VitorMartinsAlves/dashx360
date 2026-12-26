@@ -14,6 +14,8 @@ public sealed partial class MainWindow
 {
     private readonly List<Border> _toasts = new();
     private readonly List<OverlayBase> _overlayStack = new();
+    private bool _exitConfirmed;
+    private ConfirmOverlay? _exitPrompt;
     public SteamLibraryScanner Scanner => _scanner;
     public ImportExportService ImportExport => _io;
 
@@ -99,7 +101,7 @@ public sealed partial class MainWindow
     }
 
     // ---------- Overlay openers ----------
-    public void OpenGuide(string section = "main") => OpenOverlay(new GuideOverlay(this, section));
+    public void OpenGuide(string section = "main", string? friend = null) => OpenOverlay(new GuideOverlay(this, section, friend));
     public void OpenMyGames(string filter = "all") => OpenOverlay(new MyGamesOverlay(this, filter));
     public void OpenMyApps() => OpenOverlay(new MyAppsOverlay(this));
     public void OpenGameDetails(GameMetadata game) => OpenOverlay(new GameDetailsOverlay(this, game));
@@ -115,12 +117,13 @@ public sealed partial class MainWindow
 
     public void RequestExit()
     {
-        ShowConfirm("Turn Off DashX360", "Close the dashboard and return to your desktop?", "Turn Off", () =>
+        if (_exitPrompt != null && ReferenceEquals(_overlay, _exitPrompt)) return;
+        _exitPrompt = new ConfirmOverlay(this, "Turn Off DashX360", "Close the dashboard and return to your desktop?", "Turn Off", () =>
         {
-            _closingDone = false;
-            _store.SaveAll();
+            _exitConfirmed = true;
             Close();
         }, destructive: true);
+        OpenOverlay(_exitPrompt);
     }
 
     public void StartSteamScan(Action? onComplete = null)
@@ -258,9 +261,9 @@ public sealed class ConfirmOverlay : OverlayBase
         var canvas = new Canvas { Width = 560, Height = 280 };
         panel.Child = canvas;
 
-        var title = Ui.ShadowTx(title, 27, Brushes.White, FontWeight.Light);
-        Ui.Place(title, 36, 28, 488, 38);
-        canvas.Children.Add(title);
+        var heading = Ui.ShadowTx(title, 27, Brushes.White, FontWeight.Light);
+        Ui.Place(heading, 36, 28, 488, 38);
+        canvas.Children.Add(heading);
         var msg = Ui.Tx(message, 17, Ui.B("#DDDDDDDD"), FontWeight.Normal, 488, TextAlignment.Left, wrap: true);
         Ui.Place(msg, 36, 78, 488, 90);
         canvas.Children.Add(msg);
@@ -414,25 +417,22 @@ public sealed class SteamScanOverlay : OverlayBase
 
     private void _settingDone(SteamScanResult result)
     {
-        _title.Text = result.Total > 0 ? "Steam scan complete" : "Steam scan finished";
-        _status.Text = result.Total > 0
-            ? $"{result.Total} games scanned · {result.Added} added · {result.Updated} updated"
+        _title.Text = result.Found > 0 ? "Steam scan complete" : "Steam scan finished";
+        _status.Text = result.Found > 0
+            ? $"{result.Found} games scanned · {result.Added} added · {result.Updated} updated"
             : "No installed Steam games were found.";
         _detail.Text = result.Warnings.Count > 0
             ? string.Join("\n", result.Warnings.Take(3))
-            : (result.Total > 0 ? "Your library is up to date. Opening My Games…" : "Tip: check that Steam libraries exist under ~/.local/share/Steam.");
-        _icon.Icon = result.Total > 0 ? "check" : "info";
+            : (result.Found > 0 ? "Your library is up to date. Opening My Games…" : "Tip: check that Steam libraries exist under ~/.local/share/Steam.");
+        _icon.Icon = result.Found > 0 ? "check" : "info";
         _icon.InvalidateVisual();
         _detail.InvalidateVisual();
-        Shell.ShowToast("Steam scan", result.Added > 0 ? $"{result.Added} new games added to your library." : $"{result.Total} games scanned.", "gamepad");
-        if (result.Total > 0)
-        {
-            Shell.Store.SaveLibrary();
-        }
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(result.Total > 0 ? 1100 : 2400) };
+        Shell.ShowToast("Steam scan", result.Added > 0 ? $"{result.Added} new games added to your library." : $"{result.Found} games scanned.", "gamepad");
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(result.Found > 0 ? 1100 : 2400) };
         timer.Tick += (_, _) =>
         {
             timer.Stop();
+            if (Parent == null) return;
             Shell.CloseOverlay(false);
             _onComplete?.Invoke();
         };

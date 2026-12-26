@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Avalonia.Threading;
 using DashX360.Linux.Core;
 
 namespace DashX360.Linux.Services;
@@ -24,6 +25,10 @@ public sealed class ControllerService : IDisposable
     private static extern IntPtr SDL_GetError();
     [DllImport(Native.SDL2, CallingConvention = CallingConvention.Cdecl)]
     private static extern int SDL_NumJoysticks();
+    [DllImport(Native.SDL2, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void SDL_PumpEvents();
+    [DllImport(Native.SDL2, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void SDL_FlushEvents(uint minType, uint maxType);
     [DllImport(Native.SDL2, CallingConvention = CallingConvention.Cdecl)]
     private static extern int SDL_IsGameController(int joystick_index);
     [DllImport(Native.SDL2, CallingConvention = CallingConvention.Cdecl)]
@@ -63,10 +68,9 @@ public sealed class ControllerService : IDisposable
 
     private readonly Action<DashboardAction> _onAction;
     private readonly Func<bool> _isEnabled;
-    private readonly System.Threading.Timer _timer;
+    private readonly DispatcherTimer _timer;
     private readonly object _sync = new();
     private bool _initialized;
-    private bool _running;
     private IntPtr _controller;
     private IntPtr _joystick;
     private bool _usingGameController;
@@ -78,7 +82,6 @@ public sealed class ControllerService : IDisposable
     private bool _ltDown, _rtDown;
     private DashboardAction? _heldStickDir;
     private DateTimeOffset _nextRepeat;
-    private int _pollInProgress;
 
     public bool IsConnected { get; private set; }
     public string ControllerName => _controllerName;
@@ -103,33 +106,33 @@ public sealed class ControllerService : IDisposable
             }
         }
         catch (Exception ex) { AppLog.Error("ControllerService init", ex); }
-        _timer = new System.Threading.Timer(_ => Tick(), null, Timeout.Infinite, Timeout.Infinite);
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
+        _timer.Tick += (_, _) => Tick();
     }
 
     public void Start()
     {
         if (!_initialized) return;
-        _running = true;
-        _timer.Change(0, 25);
+        _timer.Start();
     }
 
     public void Stop()
     {
-        _running = false;
-        _timer.Change(Timeout.Infinite, Timeout.Infinite);
+        _timer.Stop();
     }
 
     private void Tick()
     {
-        if (!_running) return;
-        if (Interlocked.Exchange(ref _pollInProgress, 1) == 1) return;
         try
         {
+            SDL_PumpEvents();
+            SDL_FlushEvents(0x600, 0x6FF);
             if (!IsConnected) TryOpen();
             if (!IsConnected) return;
             if (!_isEnabled())
             {
-                ResetStates();
+                if (IsDeviceDetached()) CloseDevice(true);
+                else ResetStates();
                 return;
             }
             PollInput();
@@ -139,8 +142,11 @@ public sealed class ControllerService : IDisposable
             AppLog.Error("Controller tick", ex);
             CloseDevice(false);
         }
-        finally { Interlocked.Exchange(ref _pollInProgress, 0); }
     }
+
+    private bool IsDeviceDetached() => _usingGameController
+        ? SDL_GameControllerGetAttached(_controller) == 0
+        : SDL_JoystickGetAttached(_joystick) == 0;
 
     private void TryOpen()
     {
@@ -305,7 +311,7 @@ public sealed class ControllerService : IDisposable
         {
             // Some generic joysticks report triggers centered at 0 or resting at -32768.
             bool lt = ltRaw > 12000;
-            bool rt = rtRaw < -12000 || rtRaw > 12000;
+            bool rt = rtRaw > 12000;
             if (lt && !_ltDown) _onAction(DashboardAction.LeftTrigger);
             if (rt && !_rtDown) _onAction(DashboardAction.RightTrigger);
             _ltDown = lt; _rtDown = rt;
@@ -407,8 +413,7 @@ public sealed class ControllerService : IDisposable
 
     public void Dispose()
     {
-        _running = false;
-        try { _timer.Dispose(); } catch { }
+        Stop();
         CloseDevice(false);
         if (_initialized)
         {

@@ -311,13 +311,16 @@ public static class BitmapCache
 
 public static class Draw
 {
+    public static void FillRectangle(this DrawingContext context, IBrush brush, Rect rect, double radiusX, double radiusY)
+        => context.DrawRectangle(brush, null, rect, radiusX, radiusY);
+
     public static Typeface Face(FontWeight weight = FontWeight.Normal, FontStyle style = FontStyle.Normal) => new(Ui.Font, style, weight);
 
     public static FormattedText Text(string text, double size, IBrush brush, FontWeight weight = FontWeight.Normal, double maxWidth = double.PositiveInfinity, TextAlignment align = TextAlignment.Left, bool wrap = false, FontStyle style = FontStyle.Normal)
     {
         var ft = new FormattedText(text ?? string.Empty, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face(weight, style), size, brush)
         {
-            MaxTextWidth = maxWidth,
+            MaxTextWidth = Math.Max(0, maxWidth),
             TextAlignment = align,
             Trimming = wrap ? TextTrimming.None : TextTrimming.CharacterEllipsis
         };

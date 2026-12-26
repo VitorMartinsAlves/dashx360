@@ -98,13 +98,9 @@ public static class AppPaths
         Add(env);
         Add(AppFolder);
         Add(AppContext.BaseDirectory);
-        Add(Environment.CurrentDirectory);
         Add("/usr/share/dashx360");
         Add("/usr/lib/dashx360");
         Add("/opt/dashx360");
-        // Also support running from a source checkout (`dotnet run --project DashX360.Linux`).
-        var dir = new DirectoryInfo(Environment.CurrentDirectory);
-        for (int i = 0; i < 4 && dir != null; i++, dir = dir.Parent) Add(dir.FullName);
         return list;
     }
 
@@ -121,7 +117,6 @@ public static class AppPaths
         }
         catch { }
         candidates.Add(AppContext.BaseDirectory);
-        candidates.Add(Environment.CurrentDirectory);
         candidates.Add("/usr/share/dashx360");
         candidates.Add("/usr/lib/dashx360");
         candidates.Add("/opt/dashx360");

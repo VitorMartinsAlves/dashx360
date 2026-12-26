@@ -212,10 +212,10 @@ public sealed class DashboardCustomizerOverlay : OverlayBase
 public sealed class TileEditorOverlay : FieldOverlayBase
 {
     private readonly TileDef _def;
-    private readonly string _title;
-    private readonly string _secondary;
-    private readonly string _launchExe;
-    private readonly string _launchWeb;
+    private string _title;
+    private string _secondary;
+    private string _launchExe;
+    private string _launchWeb;
     private string _imagePath;
     private double _zoom;
     private double _offsetX;

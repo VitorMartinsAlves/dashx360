@@ -95,7 +95,7 @@ public sealed class AudioEngine : IDisposable
         }
     }
     public string? CurrentMusicFile { get; private set; }
-    public event Action? MusicEnded;
+    public event Action<bool>? MusicEnded;
 
     public float[] GetSpectrum()
     {
@@ -333,14 +333,12 @@ public sealed class AudioEngine : IDisposable
                 }
             }
             var path = ResolveSoundFile(soundName);
-            if (path == null) return;
             double vol = Math.Clamp(_uiVolume(), 0, 1);
             if (vol <= 0.001) return;
 
             if (_sfxDevice != 0)
             {
-                var pcm = EnsureDecoded(path);
-                if (pcm == null) return;
+                var pcm = (path == null ? null : EnsureDecoded(path)) ?? GetOriginalCue(soundName);
                 byte[] toQueue;
                 if (Math.Abs(vol - 1.0) > 0.01)
                 {
@@ -360,16 +358,7 @@ public sealed class AudioEngine : IDisposable
                 try { SDL_QueueAudio(_sfxDevice, handle.AddrOfPinnedObject(), (uint)toQueue.Length); }
                 finally { handle.Free(); }
             }
-            else if (AudioAvailable)
-            {
-                var pcm = EnsureDecoded(path);
-                if (pcm == null) return;
-                if (SDL_GetQueuedAudioSize(_musicDevice) > (uint)(BytesPerSecond * 0.25)) return;
-                var handle = GCHandle.Alloc(pcm, GCHandleType.Pinned);
-                try { SDL_QueueAudio(_musicDevice, handle.AddrOfPinnedObject(), (uint)pcm.Length); }
-                finally { handle.Free(); }
-            }
-            else
+            else if (path != null)
             {
                 // Last resort fallback if SDL audio could not open a device.
                 var tool = FindTool("pw-play") ?? FindTool("paplay");
@@ -389,6 +378,36 @@ public sealed class AudioEngine : IDisposable
             }
         }
         catch (Exception ex) { AppLog.Error("PlaySound " + soundName, ex); }
+    }
+
+    private byte[] GetOriginalCue(string name)
+    {
+        bool blades = _soundTheme().Equals("Blades", StringComparison.OrdinalIgnoreCase);
+        bool sweep = name.StartsWith("page-", StringComparison.Ordinal) ||
+            name.Contains("switch", StringComparison.Ordinal) ||
+            name is "startup" or "guide-open" or "guide-close";
+        bool click = name is "focus" or "hover" or "guide-hover";
+        string key = $"cue:{blades}:{sweep}:{click}";
+        lock (_cacheLock)
+        {
+            if (_pcmCache.TryGetValue(key, out var cached)) return cached;
+            int frames = (int)(SampleRate * (sweep ? .105 : click ? .026 : .055));
+            var data = new byte[frames * 8];
+            var noise = new Random(360);
+            double filtered = 0;
+            for (int i = 0; i < frames; i++)
+            {
+                double t = i / (double)frames;
+                double cutoff = (blades ? .08 : .22) * (sweep ? 1.7 - t : 1);
+                filtered += ((noise.NextDouble() * 2 - 1) - filtered) * cutoff;
+                double envelope = Math.Min(1, t * 35) * Math.Pow(1 - t, sweep ? 1.5 : 3);
+                float sample = (float)(filtered * envelope * (click ? .12 : .24));
+                BitConverter.TryWriteBytes(data.AsSpan(i * 8, 4), sample);
+                BitConverter.TryWriteBytes(data.AsSpan(i * 8 + 4, 4), sample);
+            }
+            _pcmCache[key] = data;
+            return data;
+        }
     }
 
     public async Task<string> GetOutputDescriptionAsync()
@@ -414,13 +433,13 @@ public sealed class AudioEngine : IDisposable
     }
 
     // ---------- Music streaming ----------
-    public void PlayMusicFile(string filePath, double startSeconds = 0)
+    public bool PlayMusicFile(string filePath, double startSeconds = 0)
     {
-        if (_ffmpeg == null) { AppLog.Write("WARN", "ffmpeg not found; music decode unavailable."); return; }
+        if (_ffmpeg == null || _musicDevice == 0 || !File.Exists(filePath)) return false;
         StopMusicInternal(raiseEvent: false);
         lock (_musicLock)
         {
-            if (_disposed) return;
+            if (_disposed) return false;
             var cts = new CancellationTokenSource();
             _musicCts = cts;
             CurrentMusicFile = filePath;
@@ -451,10 +470,12 @@ public sealed class AudioEngine : IDisposable
                 psi.ArgumentList.Add(a);
             Process? proc;
             try { proc = Process.Start(psi); }
-            catch (Exception ex) { AppLog.Error("Music ffmpeg", ex); _musicActive = false; return; }
-            if (proc == null) { _musicActive = false; return; }
+            catch (Exception ex) { AppLog.Error("Music ffmpeg", ex); StopMusic(); return false; }
+            if (proc == null) { StopMusic(); return false; }
             _musicProcess = proc;
-            _ = Task.Run(() => FeedLoop(proc, cts.Token));
+            var token = cts.Token;
+            _ = Task.Run(() => FeedLoop(proc, token));
+            return true;
         }
     }
 
@@ -506,11 +527,15 @@ public sealed class AudioEngine : IDisposable
                 }
                 if (_musicDevice != 0)
                 {
-                    var h = GCHandle.Alloc(scaled, GCHandleType.Pinned);
-                    try { SDL_QueueAudio(_musicDevice, h.AddrOfPinnedObject(), (uint)scaled.Length); }
-                    finally { h.Free(); }
+                    lock (_musicLock)
+                    {
+                        if (ct.IsCancellationRequested) return;
+                        var h = GCHandle.Alloc(scaled, GCHandleType.Pinned);
+                        try { SDL_QueueAudio(_musicDevice, h.AddrOfPinnedObject(), (uint)scaled.Length); }
+                        finally { h.Free(); }
+                        Interlocked.Add(ref _musicBytesFed, read);
+                    }
                 }
-                Interlocked.Add(ref _musicBytesFed, read);
             }
             _ = stderrTask;
             if (ct.IsCancellationRequested) return;
@@ -522,17 +547,23 @@ public sealed class AudioEngine : IDisposable
                 Thread.Sleep(35);
             }
             DecaySpectrum();
-            if (!ct.IsCancellationRequested)
+            bool decoded = proc.WaitForExit(250) && proc.ExitCode == 0;
+            lock (_musicLock)
             {
+                if (ct.IsCancellationRequested) return;
                 _musicActive = false;
-                try { if (!proc.HasExited) proc.WaitForExit(250); } catch { }
-                MusicEnded?.Invoke();
             }
+            MusicEnded?.Invoke(decoded);
         }
         catch (Exception ex)
         {
-            if (!ct.IsCancellationRequested) AppLog.Write("WARN", "Music feed: " + ex.Message);
-            _musicActive = false;
+            lock (_musicLock)
+            {
+                if (ct.IsCancellationRequested) return;
+                AppLog.Write("WARN", "Music feed: " + ex.Message);
+                _musicActive = false;
+            }
+            MusicEnded?.Invoke(false);
         }
         finally
         {

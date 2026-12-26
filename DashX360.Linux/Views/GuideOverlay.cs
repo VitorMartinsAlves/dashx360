@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using DashX360.Linux.Controls;
 using DashX360.Linux.Core;
+using DashX360.Linux.Services;
 
 namespace DashX360.Linux.Views;
 
@@ -164,7 +165,7 @@ public sealed class GuideProfileCardVisual : Control
             Draw.TextAt(ctx, Gamertag, 20, 16, 22, Brushes.White, FontWeight.SemiBold, w - 40);
         }
         double baseY = ClassicCard ? 48 : 0;
-        var fg = ClassicCard ? new SolidColorBrush(Color.Parse("#FF1A1C14")) : Brushes.White;
+        var fg = ClassicCard ? Ui.B("#FF1A1C14") : Brushes.White;
         var dimFg = ClassicCard ? new SolidColorBrush(Color.Parse("#FF3A4430")) : Ui.B("#B8FFFFFF");
 
         // Avatar
@@ -213,7 +214,7 @@ public sealed class GuideProfileCardVisual : Control
             Draw.TextAt(ctx, string.IsNullOrWhiteSpace(Activity) ? "No recent activity" : Activity, lineX, infoY, 15, fg, FontWeight.Medium, lineW);
             infoY += 26;
             if (!string.IsNullOrWhiteSpace(Motto))
-                Draw.TextAt(ctx, "“" + Motto + "”", lineX, infoY, 14, dimFg, FontStyle.Italic, lineW);
+                Draw.TextAt(ctx, "“" + Motto + "”", lineX, infoY, 14, dimFg, maxWidth: lineW, style: FontStyle.Italic);
             infoY += 26;
             Draw.TextAt(ctx, (string.IsNullOrWhiteSpace(Location) ? "Unknown location" : Location) + " · " + (string.IsNullOrWhiteSpace(RealName) ? "Xbox LIVE member" : RealName), lineX, infoY, 13.5, dimFg, FontWeight.Normal, lineW);
         }
@@ -251,18 +252,21 @@ public sealed class GuideOverlay : OverlayBase
     private string _friendTag = string.Empty;
     private int _friendSort;
     private readonly HashSet<string> _party = new();
-    private readonly ListColumn? _dummy = null;
     private TextBlock? _musicTitle;
     private TextBlock? _musicSub;
     private TextBlock? _clockText;
-    private long _lastClockSeconds;
 
     public override bool CloseOnBack => true;
 
-    public GuideOverlay(MainWindow shell, string section) : base(shell)
+    public GuideOverlay(MainWindow shell, string section, string? friend = null) : base(shell)
     {
         _initialSection = NormalizeSection(section);
         _section = _initialSection;
+        if (!string.IsNullOrEmpty(friend))
+        {
+            _friendTag = friend;
+            _section = "friend";
+        }
         _bladesStyle = string.Equals(shell.Store.Settings.XboxGuide, "Blades", StringComparison.OrdinalIgnoreCase);
         if (_section == "friend")
         {
@@ -331,7 +335,7 @@ public sealed class GuideOverlay : OverlayBase
                 _musicSub.Text = $"{track.Artist} · {state}";
             }
         }
-        _clockText?.SetTextSafe(DateTime.Now.ToString("h:mm tt"));
+        if (_clockText != null) _clockText.Text = DateTime.Now.ToString("h:mm tt");
     }
 
     private void ChangeTab(int newTab, bool focusTab)
@@ -346,7 +350,6 @@ public sealed class GuideOverlay : OverlayBase
     {
         Children.Clear();
         Focus.Clear();
-        _tabButtons.Clear();
         _musicTitle = null;
         _musicSub = null;
         _clockText = null;
@@ -369,6 +372,7 @@ public sealed class GuideOverlay : OverlayBase
         else BuildFriendProfile(accent);
 
         AddGuideFooter();
+        if (IsLoaded) OnOpened();
     }
 
     private void BuildHeader(Color accent)
@@ -512,7 +516,7 @@ public sealed class GuideOverlay : OverlayBase
         var t = Ui.ShadowTx(title, 30, Brushes.White, FontWeight.Light);
         Ui.Place(t, x, y + 14, PanelWidth, 38);
         Children.Add(t);
-        var st = Ui.ShadowTx(subtitle, 14, Ui.B("#C4FFFFFF"), FontWeight.Normal, PanelWidth);
+        var st = Ui.ShadowTx(subtitle, 14, Ui.B("#C4FFFFFF"), FontWeight.Normal, width: PanelWidth);
         Ui.Place(st, x + 1, y + 52, PanelWidth, 22);
         Children.Add(st);
     }
@@ -569,7 +573,6 @@ public sealed class GuideOverlay : OverlayBase
             Ui.Place(btn, tx, tabY);
             Children.Add(btn);
             Focus.Add(btn);
-            _tabButtons.Add(btn);
             tx += widths[i] + gap;
         }
         // Divider under tabs
@@ -577,7 +580,7 @@ public sealed class GuideOverlay : OverlayBase
         Ui.Place(divider, x0, tabY + (blades ? 54 : 48));
         Children.Add(divider);
 
-        var list = new ListColumn(Focus, PanelWidth, Shell.PlaySound) { Spacing = 4, DesignX = x0 };
+        var list = new ListColumn(Focus, PanelWidth, Shell.PlaySound) { Spacing = 4, DesignX = x0, DesignY = tabY + (blades ? 70 : 64) };
         _itemStart = Focus.Items.Count;
         void Row(string title, string? sub, string? icon, Action act, string? value = null, Action? details = null)
         {

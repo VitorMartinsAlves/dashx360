@@ -312,7 +312,8 @@ public static class IconRenderer
                 Line(14, -14, -14, 14, P(brush, 4.4 * s));
                 break;
             case "chevron":
-                Stroke((6, -16), (20, 0), (6, 16), P(brush, 4.2 * s));
+                Line(6, -16, 20, 0, P(brush, 4.2 * s));
+                Line(20, 0, 6, 16, P(brush, 4.2 * s));
                 break;
             case "save":
                 RingRound(-18, -18, 36, 36, 4, P(brush, 3.4 * s));
@@ -473,7 +474,7 @@ public sealed class MetroTileVisual : Control
 /// <summary>Renders full-screen background art/gradients for each Metro tab and custom themes.</summary>
 public sealed class TabBackground : Control
 {
-    public int TabIndex { get; set; }
+    public int DashboardTab { get; set; }
     public string? ThemeBackground { get; set; }
     public bool HasCustomTheme { get; set; }
 
@@ -497,13 +498,20 @@ public sealed class TabBackground : Control
             }
         }
 
-        switch (TabIndex)
+        switch (DashboardTab)
         {
             case 1: // Home
             {
-                ctx.FillRectangle(Ui.VGradient(Color.Parse("#FF263B58"), Color.Parse("#FF5E8DBA")), area);
+                ctx.FillRectangle(Ui.VGradient(Color.Parse("#203858"), Color.Parse("#6599B5")), area);
                 var bg = BitmapCache.Get("Assets/Generated/home-bg.jpg") ?? BitmapCache.Get("Assets/Tiles/dancecentralhome.jpg");
                 if (bg != null) Draw.DrawImageCover(ctx, bg, area);
+                else
+                {
+                    var haze = new RadialGradientBrush { Center = new RelativePoint(.56, 1, RelativeUnit.Relative) };
+                    haze.GradientStops.Add(new GradientStop(Color.Parse("#C9C6E9EF"), 0));
+                    haze.GradientStops.Add(new GradientStop(Color.Parse("#004F87B8"), 1));
+                    ctx.FillRectangle(haze, area);
+                }
                 ctx.FillRectangle(Ui.VGradient(Color.FromArgb(26, 0, 10, 30), Color.FromArgb(46, 0, 8, 24)), area);
                 break;
             }

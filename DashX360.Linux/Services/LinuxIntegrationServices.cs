@@ -65,8 +65,16 @@ public static class LinuxShell
 
 public static class StartupService
 {
-    private static string AutostartFile => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "autostart", "dashx360.desktop");
+    private static string AutostartFile
+    {
+        get
+        {
+            var config = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+            if (string.IsNullOrWhiteSpace(config))
+                config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
+            return Path.Combine(config, "autostart", "dashx360.desktop");
+        }
+    }
 
     public static bool IsEnabled()
     {
@@ -137,29 +145,7 @@ public sealed class SteamLibraryScanner
             progress?.Report($"Scanning {Shorten(root)}…");
             foreach (var lib in FindLibraryFolders(root))
             {
-                var steamApps = Path.Combine(lib, "steamapps");
-                if (!Directory.Exists(steamApps)) continue;
-                foreach (var acf in Directory.EnumerateFiles(steamApps, "appmanifest_*.acf"))
-                {
-                    ct.ThrowIfCancellationRequested();
-                    try
-                    {
-                        var text = await File.ReadAllTextAsync(acf, ct);
-                        var appId = Match(text, "\"appid\"\\s+\"(\\d+)\"");
-                        var name = Unescape(Match(text, "\"name\"\\s+\"([^\"]*)\""));
-                        var installDir = Unescape(Match(text, "\"installdir\"\\s+\"([^\"]*)\""));
-                        if (string.IsNullOrWhiteSpace(appId) || string.IsNullOrWhiteSpace(name)) continue;
-                        if (appId == "228980" || name.Contains("Proton", StringComparison.OrdinalIgnoreCase) ||
-                            name.Contains("Steam Linux Runtime", StringComparison.OrdinalIgnoreCase) ||
-                            name.Contains("Steamworks Common", StringComparison.OrdinalIgnoreCase)) continue;
-                        var state = Match(text, "\"StateFlags\"\\s+\"(\\d+)\"");
-                        if (state == "4" || state == "6") continue; // not fully installed
-                        var play = int.TryParse(Match(text, "\"Playtime\"\\s+\"(\\d+)\""), out var pm) ? pm : 0;
-                        var installPath = Path.Combine(steamApps, "common", installDir);
-                        manifests[appId] = new Manifest(appId, name, installDir, lib, Directory.Exists(installPath) ? installPath : null, play);
-                    }
-                    catch (Exception ex) { warnings.Add(Path.GetFileName(acf) + ": " + ex.Message); }
-                }
+                await ScanAcfDirectoryAsync(lib, manifests, warnings, ct);
             }
         }
 
@@ -167,7 +153,7 @@ public sealed class SteamLibraryScanner
         var extra = Environment.GetEnvironmentVariable("DASHX360_STEAM_LIBRARY");
         if (string.IsNullOrWhiteSpace(extra)) extra = store.Settings.SteamExtraLibraryPath;
         if (!string.IsNullOrWhiteSpace(extra) && Directory.Exists(extra))
-            ScanAcfDirectory(Path.Combine(extra, "steamapps"), extra, manifests);
+            await ScanAcfDirectoryAsync(extra, manifests, warnings, ct);
 
         progress?.Report($"Found {manifests.Count} installed Steam game{(manifests.Count == 1 ? "" : "s")}. Resolving artwork…");
         var existing = store.Library.Games.Where(g => g.IsSteamGame && !string.IsNullOrWhiteSpace(g.SteamAppId))
@@ -201,22 +187,34 @@ public sealed class SteamLibraryScanner
         return new SteamScanResult(manifests.Count, added, updated, store.Library.Games.Count, warnings);
     }
 
-    private static void ScanAcfDirectory(string steamApps, string libRoot, Dictionary<string, Manifest> manifests)
+    private static async Task ScanAcfDirectoryAsync(string libRoot, Dictionary<string, Manifest> manifests,
+        List<string> warnings, CancellationToken ct)
     {
+        var steamApps = Path.Combine(libRoot, "steamapps");
         if (!Directory.Exists(steamApps)) return;
         foreach (var acf in Directory.EnumerateFiles(steamApps, "appmanifest_*.acf"))
         {
+            ct.ThrowIfCancellationRequested();
             try
             {
-                var text = File.ReadAllText(acf);
+                var text = await File.ReadAllTextAsync(acf, ct);
                 var appId = Match(text, "\"appid\"\\s+\"(\\d+)\"");
                 var name = Unescape(Match(text, "\"name\"\\s+\"([^\"]*)\""));
                 var installDir = Unescape(Match(text, "\"installdir\"\\s+\"([^\"]*)\""));
                 if (string.IsNullOrWhiteSpace(appId) || string.IsNullOrWhiteSpace(name)) continue;
+                if (appId == "228980" || name.Contains("Proton", StringComparison.OrdinalIgnoreCase) ||
+                    name.Contains("Steam Linux Runtime", StringComparison.OrdinalIgnoreCase) ||
+                    name.Contains("Steamworks Common", StringComparison.OrdinalIgnoreCase)) continue;
+                if (int.TryParse(Match(text, "\"StateFlags\"\\s+\"(\\d+)\""), out int flags) &&
+                    (flags & 4) == 0) continue;
+                if (string.IsNullOrWhiteSpace(installDir)) continue;
                 var installPath = Path.Combine(steamApps, "common", installDir);
-                manifests[appId] = new Manifest(appId, name, installDir, libRoot, Directory.Exists(installPath) ? installPath : null, 0);
+                if (!Directory.Exists(installPath)) continue;
+                var play = int.TryParse(Match(text, "\"Playtime\"\\s+\"(\\d+)\""), out var minutes) ? minutes : 0;
+                manifests[appId] = new Manifest(appId, name, installDir, libRoot, installPath, play);
             }
-            catch { }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { warnings.Add(Path.GetFileName(acf) + ": " + ex.Message); }
         }
     }
 
@@ -436,6 +434,8 @@ public sealed class GameLaunchService : IDisposable
             }
             else if (!string.IsNullOrWhiteSpace(exe))
             {
+                if (Path.GetExtension(exe).Equals(".exe", StringComparison.OrdinalIgnoreCase))
+                    return (false, "Choose a Linux executable or configure a Steam game.");
                 if (exe.StartsWith("~/", StringComparison.Ordinal)) exe = AppPaths.ExpandHome(exe);
                 if (!Path.IsPathRooted(exe))
                 {
@@ -487,14 +487,17 @@ public sealed class GameLaunchService : IDisposable
                 RunningProcess = proc;
                 RunningGame = game;
                 var start = DateTimeOffset.Now;
-                proc.EnableRaisingEvents = true;
                 proc.Exited += (_, _) =>
                 {
                     var elapsed = DateTimeOffset.Now - start;
                     if (elapsed > TimeSpan.FromSeconds(3)) game.Playtime += elapsed;
                     try { _store.SaveLibrary(); } catch { }
                     GameExited?.Invoke(game, elapsed);
+                    proc.Dispose();
                 };
+                GameStarted?.Invoke(game);
+                proc.EnableRaisingEvents = true;
+                return (true, $"Launching {game.Title}…");
             }
             GameStarted?.Invoke(game);
             return (true, $"Launching {game.Title}…");
@@ -613,14 +616,14 @@ public sealed class ImportExportService
                 SettingsImageFileName = Path.GetFileName(theme.SettingsBackgroundPath),
                 AppsImageFileName = Path.GetFileName(theme.AppsBackgroundPath)
             };
-            string? B64(string p) => !string.IsNullOrEmpty(p) && File.Exists(p) && new FileInfo(p).Length < 4_000_000 ? Convert.ToBase64String(File.ReadAllBytes(p)) : "";
+            string B64(string p) => !string.IsNullOrEmpty(p) && File.Exists(p) && new FileInfo(p).Length < 4_000_000 ? Convert.ToBase64String(File.ReadAllBytes(p)) : "";
             bt.HomeImageBase64 = B64(theme.HomeBackgroundPath);
             bt.GamesImageBase64 = B64(theme.GamesBackgroundPath);
             bt.SettingsImageBase64 = B64(theme.SettingsBackgroundPath);
             bt.AppsImageBase64 = B64(theme.AppsBackgroundPath);
             backup.CustomThemes.Add(bt);
         }
-        Jsons.WriteFile(path, backup);
+        if (!Jsons.WriteFile(path, backup)) throw new IOException($"Could not write backup: {path}");
         return path;
     }
 
@@ -631,6 +634,7 @@ public sealed class ImportExportService
         if (backup.Library?.Games != null)
         {
             // Keep valid entries and assign ids where necessary.
+            backup.Library.Games.RemoveAll(g => g == null);
             foreach (var g in backup.Library.Games)
             {
                 if (string.IsNullOrWhiteSpace(g.Id)) g.Id = Guid.NewGuid().ToString("N");
@@ -662,8 +666,8 @@ public sealed class ImportExportService
             if (!string.IsNullOrWhiteSpace(bs.GameCoverFitMode)) s.GameCoverFitMode = bs.GameCoverFitMode;
             if (!string.IsNullOrWhiteSpace(bs.DefaultAddDestination)) s.DefaultAddDestination = bs.DefaultAddDestination;
             if (!string.IsNullOrWhiteSpace(bs.DashboardTileColor)) s.DashboardTileColor = bs.DashboardTileColor;
-            if (bs.DashboardVolume > 0) s.DashboardVolume = Math.Clamp(bs.DashboardVolume, 0, 1);
-            if (bs.MusicVolume > 0) s.MusicVolume = Math.Clamp(bs.MusicVolume, 0, 1);
+            s.DashboardVolume = Math.Clamp(bs.DashboardVolume, 0, 1);
+            s.MusicVolume = Math.Clamp(bs.MusicVolume, 0, 1);
             if (bs.DashboardTileCustomizations != null) s.DashboardTileCustomizations = bs.DashboardTileCustomizations;
             _store.SaveSettings();
         }
@@ -698,9 +702,11 @@ public sealed class ImportExportService
             foreach (var t in backup.CustomThemes)
             {
                 if (string.IsNullOrWhiteSpace(t.Name)) continue;
+                string directoryName = Sanitize(t.Name);
+                if (directoryName is "." or "..") continue;
                 try
                 {
-                    var folder = Path.Combine(AppPaths.ThemesFolder, Sanitize(t.Name));
+                    var folder = Path.Combine(AppPaths.ThemesFolder, directoryName);
                     Directory.CreateDirectory(folder);
                     void Write(string b64, string name)
                     {

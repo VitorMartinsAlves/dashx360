@@ -66,7 +66,7 @@ public sealed class AppDataStore
         if (string.IsNullOrWhiteSpace(s.DashboardTileColor)) s.DashboardTileColor = "#FF028D02";
         s.LaunchOnStartup |= s.LaunchOnWindowsStartup;
         s.DashboardVolume = Math.Clamp(s.DashboardVolume, 0, 1);
-        s.MusicVolume = Math.Clamp(s.MusicVolume <= 0 ? 0.8 : s.MusicVolume, 0, 1);
+        s.MusicVolume = Math.Clamp(s.MusicVolume, 0, 1);
         s.DashboardTileCustomizations ??= new();
         if (string.IsNullOrWhiteSpace(s.DefaultAddDestination)) s.DefaultAddDestination = "My Games";
         if (string.IsNullOrWhiteSpace(s.GameCoverFitMode)) s.GameCoverFitMode = "Auto";
@@ -199,8 +199,9 @@ public static class SeedEnrichment
                 if (logo != null) game.LogoImagePath = logo;
                 if (string.IsNullOrWhiteSpace(game.StoreDescription))
                     game.StoreDescription = $"{game.Title} — a classic Xbox 360 era favourite, ready to launch from your DashX360 library.";
-                if (game.ReviewStarRating <= 0) game.ReviewStarRating = 4.5 + (Math.Abs(game.Title.GetHashCode() % 5) * 0.1);
-                if (game.ReviewCount <= 0) game.ReviewCount = 1200 + Math.Abs(game.Title.GetHashCode() % 9000);
+                int titleHash = (game.Title ?? string.Empty).GetHashCode();
+                if (game.ReviewStarRating <= 0) game.ReviewStarRating = 4.5 + (Math.Abs(titleHash % 5) * 0.1);
+                if (game.ReviewCount <= 0) game.ReviewCount = 1200 + Math.Abs(titleHash % 9000);
             }
         }
     }

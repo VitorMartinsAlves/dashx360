@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -19,7 +20,29 @@ public static class Jsons
             NumberHandling = JsonNumberHandling.AllowReadingFromString
         };
         o.Converters.Add(new JsonStringEnumConverter());
+        o.Converters.Add(new PlaytimeConverter());
         return o;
+    }
+
+    private sealed class PlaytimeConverter : JsonConverter<TimeSpan>
+    {
+        public override TimeSpan Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType != JsonTokenType.String) throw new JsonException("Expected a playtime string.");
+            string value = reader.GetString()!;
+            if (TimeSpan.TryParseExact(value, "c", CultureInfo.InvariantCulture, out var time)) return time;
+
+            // Older seed data encodes elapsed hours directly, even beyond one day.
+            int colon = value.IndexOf(':');
+            if (colon > 0 &&
+                int.TryParse(value.AsSpan(0, colon), NumberStyles.None, CultureInfo.InvariantCulture, out int hours) &&
+                TimeSpan.TryParseExact("00" + value[colon..], "c", CultureInfo.InvariantCulture, out var remainder))
+                return TimeSpan.FromHours(hours) + remainder;
+            throw new JsonException($"Invalid playtime: {value}");
+        }
+
+        public override void Write(Utf8JsonWriter writer, TimeSpan value, JsonSerializerOptions options)
+            => writer.WriteStringValue(value.ToString("c", CultureInfo.InvariantCulture));
     }
 
     public static T? ReadFile<T>(string path) where T : class

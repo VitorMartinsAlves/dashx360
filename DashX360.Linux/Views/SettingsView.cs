@@ -480,7 +480,7 @@ public sealed class SettingsViewOverlay : OverlayBase
                 Shell.Store.LoadThemes();
                 Shell.RefreshTabContents();
                 Shell.RefreshHeaderProfile();
-                Shell.UpdateBackground();
+                Shell.ApplyImportedSettings();
                 Shell.CloseAllOverlays();
                 Shell.ShowToast("Data imported", result.Message, "check");
             }
