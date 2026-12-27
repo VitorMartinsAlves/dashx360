@@ -14,46 +14,15 @@ public sealed partial class MainWindow
     private Canvas BuildSettingsTab(FocusGroup group)
     {
         var c = NewTabCanvas();
-        AddTile(group, c, "settings", "console", "Console Settings", 0, 4, 188, 180, () => OpenSettingsSection("console"), icon: "gear", green: true, titleSize: 19, details: () => OpenSettingsSection("console"));
-        AddTile(group, c, "settings", "customize", "Customize Tiles", 190, 4, 188, 180, OpenCustomizer, icon: "grid", green: true, titleSize: 19, details: OpenCustomizer);
-        AddTile(group, c, "settings", "profile", "Profile", 380, 4, 188, 180, OpenProfileEditor, icon: "person", green: true, titleSize: 19, details: OpenProfileEditor);
-        AddTile(group, c, "settings", "themes", "Themes", 570, 4, 188, 180, OpenThemePicker, icon: "photo", green: true, titleSize: 19, details: OpenThemePicker);
-        AddTile(group, c, "settings", "games", "Games Setup", 0, 186, 188, 180, () => OpenSettingsSection("games"), icon: "gamepad", green: true, titleSize: 19, details: () => OpenSettingsSection("games"));
-        AddTile(group, c, "settings", "audio", "Audio", 190, 186, 188, 180, () => OpenSettingsSection("audio"), icon: "music", green: true, titleSize: 19, details: () => OpenSettingsSection("audio"));
-        AddTile(group, c, "settings", "data", "Data Control", 380, 186, 188, 180, () => OpenSettingsSection("data"), icon: "download", green: true, titleSize: 19, details: () => OpenSettingsSection("data"));
-        AddTile(group, c, "settings", "power", "Turn Off", 570, 186, 188, 180, RequestExit, icon: "power", green: true, titleSize: 19, details: RequestExit);
+        AddTile(group, c, "settings", "console", "System", 0, 0, 203, 193, () => OpenSettingsSection("console"), icon: "gear", green: true);
+        AddTile(group, c, "settings", "customize", "Preferences", 204, 0, 203, 193, () => OpenSettingsSection("dashboard"), icon: "grid", green: true);
+        AddTile(group, c, "settings", "profile", "Profile", 408, 0, 203, 193, OpenProfileEditor, icon: "person", green: true);
+        AddTile(group, c, "settings", "kinect", "Kinect", 612, 0, 203, 193, () => OpenSettingsSection("console"), icon: "controller", green: true);
+        AddTile(group, c, "settings", "account", "Account", 0, 194, 203, 193, OpenProfileEditor, icon: "person", green: true).Opacity = .42;
+        AddTile(group, c, "settings", "privacy", "Privacy", 204, 194, 203, 193, () => OpenSettingsSection("data"), icon: "save", green: true).Opacity = .42;
+        AddTile(group, c, "settings", "family", "Family", 408, 194, 203, 193, () => OpenSettingsSection("console"), icon: "friends", green: true);
+        AddTile(group, c, "settings", "power", "Turn Off", 612, 194, 203, 193, RequestExit, icon: "power", green: true);
 
-        // Profile status card at the right edge of the settings grid.
-        var card = OverlayKit.Card(null, 8, 0.46);
-        Ui.Place(card, 1004, 46, 196, 356);
-        var inner = new Canvas { Width = 196, Height = 356 };
-        card.Child = inner;
-        var avatarPath = ResolveProfilePicturePath();
-        var avatar = Ui.Avatar(avatarPath, 78, 6, Ui.B("#55FFFFFF"), 1.5);
-        Ui.Place(avatar, 59, 24);
-        inner.Children.Add(avatar);
-        var tag = Ui.Tx(Store.Profile.Gamertag, 19, Brushes.White, FontWeight.SemiBold, 178, TextAlignment.Center);
-        Ui.Place(tag, 9, 112, 178, 26);
-        inner.Children.Add(tag);
-        var status = Ui.Tx("● " + (string.IsNullOrWhiteSpace(Store.Profile.OnlineStatus) ? "Online" : Store.Profile.OnlineStatus), 13.5, Ui.B("#FF86E06C"), FontWeight.Medium, 178, TextAlignment.Center);
-        Ui.Place(status, 9, 139, 178, 20);
-        inner.Children.Add(status);
-        var line = new Border { Width = 140, Height = 1, Background = Ui.B("#33FFFFFF") };
-        Ui.Place(line, 28, 170);
-        inner.Children.Add(line);
-        void Stat(string label, string value, double y)
-        {
-            var l = Ui.Tx(label, 12.5, Ui.B("#A6FFFFFF"), FontWeight.Medium);
-            Ui.Place(l, 22, y, 152, 18);
-            inner.Children.Add(l);
-            var v = Ui.Tx(value, 20, Brushes.White, FontWeight.Light, 152, TextAlignment.Left);
-            Ui.Place(v, 22, y + 18, 152, 26);
-            inner.Children.Add(v);
-        }
-        Stat("GAMERSCORE", Store.Profile.Gamerscore.ToString("N0") + " G", 184);
-        Stat("GAMES", Store.Library.Games.Count.ToString(), 240);
-        Stat("THEME", Store.SelectedTheme.Name, 296);
-        c.Children.Add(card);
         return c;
     }
 }

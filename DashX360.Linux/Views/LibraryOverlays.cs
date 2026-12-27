@@ -86,11 +86,17 @@ public sealed class CoverCardVisual : Control
     public bool IsHighlighted { get; set; }
     public bool InTray { get; set; }
     public bool Compact { get; set; }
+    public bool OnShelf { get; set; }
 
     public override void Render(DrawingContext ctx)
     {
         double w = Bounds.Width, h = Bounds.Height;
         if (w <= 2 || h <= 2) return;
+        if (OnShelf)
+        {
+            RenderShelfCover(ctx, w, h);
+            return;
+        }
         double radius = 4;
         var area = new Rect(0, 0, w, h);
         ctx.FillRectangle(Ui.VGradient(Color.Parse("#FF1F2528"), Color.Parse("#FF0E1113")), area, radius, radius);
@@ -177,6 +183,24 @@ public sealed class CoverCardVisual : Control
         {
             ctx.DrawRectangle(null, new Pen(Ui.B("#30FFFFFF"), 1), new Rect(0.5, 0.5, w - 1, h - 1), radius, radius);
         }
+    }
+
+    private void RenderShelfCover(DrawingContext ctx, double w, double h)
+    {
+        ctx.FillRectangle(Ui.B("#F4F4F4"), new Rect(0, 0, w, h));
+        var art = new Rect(6, 5, w - 12, h - 89);
+        ctx.FillRectangle(Ui.B("#303638"), art);
+        var cover = BitmapCache.Get(CoverPath);
+        if (cover != null) Draw.DrawImageCover(ctx, cover, art);
+        else IconRenderer.Draw(ctx, "gamepad", w / 2, art.Height * .55, 58, Ui.B("#DCE4E6"));
+        if (Game == null) return;
+        Draw.TextAt(ctx, Game.Title, 14, h - 69, 17, Ui.B("#555555"), FontWeight.SemiBold, w - 28, wrap: true);
+        string subtitle = Game.IsSteamGame ? "Steam" : "Manual";
+        if (Game.IsFavorite) subtitle += "  ★";
+        if (InTray) subtitle += "  ·  Tray";
+        Draw.TextAt(ctx, subtitle, 14, h - 26, 14, Ui.B("#777777"), maxWidth: w - 28);
+        if (IsHighlighted)
+            ctx.DrawRectangle(null, new Pen(Brushes.White, 3), new Rect(1.5, 1.5, w - 3, h - 3));
     }
 }
 
@@ -293,7 +317,6 @@ public sealed class HeroBackdropVisual : Control
 // ============================================================================================
 public sealed class MyGamesOverlay : OverlayBase
 {
-    private readonly string _initialFilter;
     private string _filter = "all";
     private int _sort; // 0 title, 1 recent, 2 playtime
     private string _selectedGameId = string.Empty;
@@ -303,11 +326,11 @@ public sealed class MyGamesOverlay : OverlayBase
     private TextBlock? _summaryText;
 
     private static readonly string[] SortNames = { "Title", "Recent", "Playtime" };
+    private static readonly string[] Filters = { "all", "favorites", "recent", "steam", "manual" };
 
     public MyGamesOverlay(MainWindow shell, string filter) : base(shell)
     {
-        _initialFilter = NormalizeFilter(filter);
-        _filter = _initialFilter;
+        _filter = NormalizeFilter(filter);
         Build();
     }
 
@@ -357,46 +380,26 @@ public sealed class MyGamesOverlay : OverlayBase
         _shown.Clear();
         _firstCardIndex = 0;
 
-        OverlayKit.AddBackdrop(this, 0.86, "#0B7A1E");
-        var all = Shell.Store.Library.Games;
-        OverlayKit.AddTopBar(this, "My Games", $"Browse and launch your library — {all.Count} games, {all.Count(g => g.IsFavorite)} favorites.",
-            kicker: "DashX360 · Games Library", rightText: $"Filter · {FilterLabel()} · Sort · {SortNames[_sort]}");
-
-        // Filter / action column
-        var nav = new ListColumn(Focus, 234, Shell.PlaySound) { Spacing = 6, DesignX = 66 };
-        void FilterRow(string key, string title, string icon, int count)
+        var background = new TabBackground { DashboardTab = 4, Width = 1280, Height = 720 };
+        Children.Add(background);
+        AddLibraryControl("⌄  show me", FilterLabel(), 80, 49, 170, () =>
         {
-            bool active = _filter == key;
-            var k = key;
-            nav.AddRow(title, null, active ? "check" : icon, () =>
-            {
-                if (_filter == k) return;
-                _filter = k;
-                RefreshData();
-            }, value: count.ToString(), configure: v => v.TitleSize = 18);
-        }
-        FilterRow("all", "All Games", "gamepad", all.Count);
-        FilterRow("favorites", "Favorites", "star", all.Count(g => g.IsFavorite));
-        FilterRow("recent", "Recent", "clock", all.Count(g => g.LastPlayed != null));
-        FilterRow("steam", "Steam", "download", all.Count(g => g.IsSteamGame));
-        FilterRow("manual", "Manual", "folder", all.Count(g => g.IsManualGame));
-
-        nav.AddRow("Add Game", "Add an executable, command, or web app", "plus", () => Shell.OpenAddGame(), chevron: true, height: 58);
-        nav.AddRow("Scan Steam Library", "Find installed Steam games and artwork", "repeat", () => Shell.StartSteamScan(), chevron: true, height: 58);
-        nav.AddRow($"Sort: {SortNames[_sort]}", "Change the order of the library grid", "grid", () =>
+            _filter = Filters[(Array.IndexOf(Filters, _filter) + 1) % Filters.Length];
+            RefreshData();
+            Focus.Focus(0, silent: true);
+        });
+        AddLibraryControl("⌄  sort", SortNames[_sort].ToLowerInvariant(), 286, 49, 170, () =>
         {
             _sort = (_sort + 1) % SortNames.Length;
             RefreshData();
-            Shell.PlaySound("guide-select");
-        }, chevron: true, height: 54);
-        nav.AddRow("Back to Dashboard", "Close the library", "close", () => Shell.CloseOverlay(), height: 54);
-
-        var navScroll = nav.InScroll(234, 510, hiddenBar: true);
-        Ui.Place(navScroll, 66, 138);
-        Children.Add(navScroll);
+            Focus.Focus(1, silent: true);
+        });
+        AddLibraryControl("Add Game", "", 75, 570, 145, () => Shell.OpenAddGame());
+        AddLibraryControl("Scan Steam Library", "", 237, 570, 197, () => Shell.StartSteamScan());
+        _firstCardIndex = Focus.Items.Count;
 
         // Collect games
-        IEnumerable<GameMetadata> q = all;
+        IEnumerable<GameMetadata> q = Shell.Store.Library.Games;
         q = _filter switch
         {
             "favorites" => q.Where(g => g.IsFavorite),
@@ -413,74 +416,63 @@ public sealed class MyGamesOverlay : OverlayBase
         };
         _shown.AddRange(q);
 
-        var panel = OverlayKit.Card(null, 10, 0.55);
-        Ui.Place(panel, 320, 128, 900, 528);
-        Children.Add(panel);
-
-        _summaryText = Ui.Tx(
-            _shown.Count == 0 ? "No games found" : $"{_shown.Count} game{(_shown.Count == 1 ? "" : "s")} · {FilterLabel()}",
-            14.5, Ui.B("#C4FFFFFF"), FontWeight.Medium);
-        Ui.Place(_summaryText, 340, 140, 560, 22);
+        var header = Ui.Tx("My Games", 30, Brushes.White, FontWeight.Light, 260, TextAlignment.Right);
+        Ui.Place(header, 942, 56);
+        Children.Add(header);
+        _summaryText = Ui.Tx($"{_shown.Count} {(_shown.Count == 1 ? "game" : "games")}",
+            18, Ui.B("#E8FFFFFF"), width: 260, align: TextAlignment.Right);
+        Ui.Place(_summaryText, 942, 96, 260, 28);
         Children.Add(_summaryText);
 
-        var gridCanvas = new Canvas { Width = 850, Height = 10 };
-        const int cols = 5;
-        const double cw = 152, ch = 222, gapX = 17, gapY = 14, padX = 6, padY = 8;
+        const double cw = 188, ch = 327, gapX = 8, padX = 14, padY = 10;
         if (_shown.Count == 0)
         {
-            var emptyIcon = new IconTile { Icon = _filter == "favorites" ? "star" : "gamepad", Color = Color.FromRgb(50, 120, 70), Width = 76, Height = 76, Radius = 38, Circle = true, IconScale = 0.48 };
-            Ui.Place(emptyIcon, 452, 268);
-            Children.Add(emptyIcon);
-            var msg = Ui.Tx(_filter == "favorites" ? "No favorites yet" : "Your library is empty", 22, Brushes.White, FontWeight.Light, 500, TextAlignment.Center);
-            Ui.Place(msg, 320, 366, 900, 32);
+            var msg = Ui.Tx(_filter == "favorites" ? "No favorites yet" : "No games found", 28, Brushes.White, FontWeight.Light, 560, TextAlignment.Center);
+            Ui.Place(msg, 360, 286);
             Children.Add(msg);
             var hint = Ui.Tx(_filter == "favorites"
-                    ? "Press C on any game in All Games to pin it as a favorite."
+                    ? "Press Y on any game in All Games to pin it as a favorite."
                     : "Scan your Steam library or add a game executable to get started.",
                 15, Ui.B("#B8FFFFFF"), FontWeight.Normal, 560, TextAlignment.Center, wrap: true);
-            Ui.Place(hint, 490, 404, 560, 44);
+            Ui.Place(hint, 360, 332, 560, 44);
             Children.Add(hint);
-            var addBtn = OverlayKit.SecondaryButton("Add Game", () => Shell.OpenAddGame(), 150, 40);
-            Ui.Place(addBtn, 695, 458);
-            Children.Add(addBtn);
         }
         else
         {
-            _firstCardIndex = Focus.Items.Count;
-            int rows = (int)Math.Ceiling(_shown.Count / (double)cols);
-            gridCanvas.Height = padY * 2 + rows * ch + Math.Max(0, rows - 1) * gapY;
+            var shelf = new Canvas { Width = padX * 2 + _shown.Count * (cw + gapX), Height = ch + padY * 2 };
             for (int i = 0; i < _shown.Count; i++)
             {
                 var g = _shown[i];
-                int col = i % cols, row = i / cols;
-                double x = padX + col * (cw + gapX);
-                double y = padY + row * (ch + gapY);
+                double x = padX + i * (cw + gapX);
                 var visual = new CoverCardVisual
                 {
                     Game = g,
                     CoverPath = GameArt.ResolveCover(Shell.Store, g),
                     InTray = Shell.IsInTray(g),
+                    OnShelf = true,
                     Width = cw,
                     Height = ch,
                     IsHitTestVisible = false
                 };
-                var btn = new TileButton(visual, Brushes.Transparent, 4, null, 0, true)
+                var btn = new TileButton(visual, Brushes.Transparent, 0, null, 0, false)
                 {
                     Key = g.Id,
                     SoftFocus = true,
-                    DesignBounds = new Rect(338 + x, 172 + y, cw, ch),
+                    DesignBounds = new Rect(61 + x, 134 + padY, cw, ch),
                     Width = cw,
                     Height = ch
                 };
                 btn.FocusVisualChanged = focused =>
                 {
                     visual.IsHighlighted = focused;
+                    btn.ZIndex = focused ? 1 : 0;
+                    btn.RenderTransform = focused ? new ScaleTransform(1.04, 1.04) : null;
                     visual.InvalidateVisual();
                     if (focused)
                     {
                         _selectedGameId = g.Id;
                         if (_summaryText != null)
-                            _summaryText.Text = $"{g.Title} · {(g.IsSteamGame ? "Steam" : "Manual")} · {Ui.RelativeDate(g.LastPlayed)}";
+                            _summaryText.Text = $"{_shown.Count}  ·  {g.Title}";
                     }
                 };
                 btn.OnFocus = () => Focus.FocusItem(btn);
@@ -495,28 +487,53 @@ public sealed class MyGamesOverlay : OverlayBase
                     Shell.OpenGameDetails(g);
                 };
                 btn.SecondaryAction = () => Shell.ToggleFavorite(g);
-                Ui.Place(btn, x, y);
-                gridCanvas.Children.Add(btn);
+                Ui.Place(btn, x, padY);
+                shelf.Children.Add(btn);
                 Focus.Add(btn);
                 _cardGames[btn] = g;
             }
             var sv = new ScrollViewer
             {
-                Width = 878,
-                Height = 486,
-                Content = gridCanvas,
-                HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
-                VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden,
+                Width = 1158,
+                Height = 348,
+                Content = shelf,
+                HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden,
+                VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+                HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Left,
                 Background = Brushes.Transparent
             };
-            Ui.Place(sv, 330, 164);
+            sv.PointerWheelChanged += (_, e) =>
+            {
+                sv.Offset = new Vector(Math.Max(0, sv.Offset.X - e.Delta.Y * 196), 0);
+                e.Handled = true;
+            };
+            Ui.Place(sv, 61, 134);
             Children.Add(sv);
         }
 
         OverlayKit.AddFooter(this, ("A", Color.FromRgb(108, 179, 68), "Launch"),
             ("X", Color.FromRgb(79, 139, 224), "Details"),
-            ("C", Color.FromRgb(224, 195, 60), "Favorite"),
+            ("Y", Color.FromRgb(224, 195, 60), "Favorite"),
             ("B", Color.FromRgb(214, 70, 60), "Back"));
+    }
+
+    public override void Handle(DashboardAction action)
+    {
+        if (action == DashboardAction.Search) Focus.Current?.FireSecondary();
+        else base.Handle(action);
+    }
+
+    private void AddLibraryControl(string label, string value, double x, double y, double width, Action open)
+    {
+        var content = new StackPanel { Spacing = 2 };
+        content.Children.Add(Ui.ShadowTx(label, 18, Ui.B("#F2FFFFFF")));
+        if (value.Length > 0) content.Children.Add(Ui.ShadowTx(value, 21, Ui.B("#D8FFFFFF"), FontWeight.Light));
+        var button = new TileButton(content, Brushes.Transparent, 2) { DesignBounds = new Rect(x, y, width, 47) };
+        button.OnFocus = () => Focus.FocusItem(button);
+        button.Activated = open;
+        Ui.Place(button, x, y, width, 47);
+        Children.Add(button);
+        Focus.Add(button);
     }
 
     private string FilterLabel() => _filter switch
@@ -739,8 +756,14 @@ public sealed class MyAppsOverlay : OverlayBase
         }
 
         OverlayKit.AddFooter(this, ("A", Color.FromRgb(108, 179, 68), "Open"),
-            ("C", Color.FromRgb(224, 195, 60), "Pin"),
+            ("Y", Color.FromRgb(224, 195, 60), "Pin"),
             ("B", Color.FromRgb(214, 70, 60), "Back"));
+    }
+
+    public override void Handle(DashboardAction action)
+    {
+        if (action == DashboardAction.Search) Focus.Current?.FireSecondary();
+        else base.Handle(action);
     }
 }
 
@@ -982,7 +1005,7 @@ public sealed class GameDetailsOverlay : OverlayBase
                 v.TitleSize = 17.5;
             });
             btn.Key = key;
-            btn.FocusVisualChanged = focused =>
+            btn.FocusVisualChanged += focused =>
             {
                 if (focused) _focusKey = key;
             };

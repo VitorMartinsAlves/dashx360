@@ -10,18 +10,34 @@ namespace DashX360.Linux.Views;
 public sealed class SearchOverlay : OverlayBase
 {
     private readonly TextBox _query;
-    private readonly ScrollViewer _results = new();
+    private readonly ScrollViewer _results = new() { VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Top };
     private readonly List<TileButton> _keys = new();
     private Action? _firstResult;
 
     public SearchOverlay(MainWindow shell, string initial) : base(shell)
     {
-        OverlayKit.AddBackdrop(this, .94);
-        OverlayKit.AddTopBar(this, "Search", "Find games, apps and dashboard features, or search the web.", kicker: "Bing");
-        _query = Ui.Input(initial, "Search DashX360…", 1140);
-        Ui.Place(_query, 66, 141, 1140, 48);
+        OverlayKit.AddBackdrop(this, .69, radial: false);
+        var panel = Ui.Box(null, Ui.B("#F0F4F6F4"), 760, 494, 2, Brushes.White, 2);
+        Ui.Place(panel, 260, 113);
+        Children.Add(panel);
+        var title = Ui.Tx("Bing", 42, Ui.B("#1A1C1B"), FontWeight.Light);
+        Ui.Place(title, 288, 134);
+        Children.Add(title);
+        var hint = Ui.Tx("Search games, help, stores, and the web.", 17, Ui.B("#4D5650"));
+        Ui.Place(hint, 290, 187);
+        Children.Add(hint);
+        _query = Ui.Input(initial, "Search DashX360…", 704);
+        _query.Background = Brushes.White;
+        _query.Foreground = Ui.B("#1D1D1D");
+        _query.CaretBrush = Ui.B("#028D02");
+        _query.BorderBrush = Ui.B("#9DA8A0");
+        _query.Resources["TextControlBackgroundFocused"] = Brushes.White;
+        _query.Resources["TextControlForegroundFocused"] = Ui.B("#1D1D1D");
+        _query.Resources["TextControlBorderBrushFocused"] = Ui.B("#028D02");
+        _query.Resources["TextControlPlaceholderForegroundFocused"] = Ui.B("#6C756F");
+        Ui.Place(_query, 288, 221, 704, 48);
         Children.Add(_query);
-        Ui.Place(_results, 626, 217, 584, 419);
+        Ui.Place(_results, 642, 287, 349, 291);
         _results.HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled;
         Children.Add(_results);
 
@@ -29,10 +45,10 @@ public sealed class SearchOverlay : OverlayBase
         for (int i = 0; i < characters.Length; i++)
         {
             string key = characters[i].ToString();
-            AddKey(key, 66 + 89 * (i % 6), 217 + 54 * (i / 6), 81, () => _query.Text += key.ToLowerInvariant());
+            AddKey(key, 288 + 57 * (i % 6), 287 + 42 * (i / 6), 53, () => _query.Text += key.ToLowerInvariant());
         }
-        AddKey("Space", 66, 544, 259, () => _query.Text += " ");
-        AddKey("⌫", 333, 544, 81, () =>
+        AddKey("Space", 288, 539, 167, () => _query.Text += " ");
+        AddKey("⌫", 459, 539, 53, () =>
         {
             if (_query.Text is { Length: > 0 } text)
             {
@@ -40,7 +56,7 @@ public sealed class SearchOverlay : OverlayBase
                 _query.Text = text[..elements[^1]];
             }
         });
-        AddKey("Clear", 422, 544, 170, () => _query.Text = "");
+        AddKey("Clear", 516, 539, 110, () => _query.Text = "");
         OverlayKit.AddFooter(this, ("A", Colors.ForestGreen, "Select"), ("B", Colors.IndianRed, "Back"),
             ("RB", Colors.ForestGreen, "Results"), ("LB", Colors.ForestGreen, "Keyboard"));
         _query.TextChanged += (_, _) => RefreshData();
@@ -83,7 +99,7 @@ public sealed class SearchOverlay : OverlayBase
         var query = _query.Text?.Trim() ?? "";
         Focus.Clear();
         foreach (var key in _keys) Focus.Add(key);
-        var list = new ListColumn(Focus, 565, Shell.PlaySound) { DesignX = 626, DesignY = 217 };
+        var list = new ListColumn(Focus, 332, Shell.PlaySound) { DesignX = 642, DesignY = 287, Spacing = 0 };
         _firstResult = null;
         if (query.Length > 0)
         {
@@ -111,7 +127,11 @@ public sealed class SearchOverlay : OverlayBase
         void Result(string title, string subtitle, string icon, Action open)
         {
             _firstResult ??= open;
-            list.AddRow(title, subtitle, icon, open, chevron: true, height: 54);
+            list.AddRow(title, subtitle, icon, open, height: 42, configure: row =>
+            {
+                row.ClassicGuide = true;
+                row.Accent = Ui.AccentColor(Shell.Store.Settings.DashboardTileColor);
+            });
         }
     }
 
@@ -129,12 +149,17 @@ public sealed class SearchOverlay : OverlayBase
 
     private void AddKey(string text, double x, double y, double width, Action activate)
     {
-        var label = Ui.Tx(text, 20, align: TextAlignment.Center);
-        var tile = new TileButton(label, Ui.B("#29FFFFFF"), 4) { DesignBounds = new Rect(x, y, width, 46) };
+        var label = Ui.Tx(text, 18, Ui.B("#323B36"), align: TextAlignment.Center);
+        var tile = new TileButton(label, Ui.B("#DDE4DF"), 2) { DesignBounds = new Rect(x, y, width, 38), SoftFocus = true };
+        tile.FocusVisualChanged = focused =>
+        {
+            tile.Background = focused ? Ui.B(Ui.AccentColor(Shell.Store.Settings.DashboardTileColor)) : Ui.B("#DDE4DF");
+            label.Foreground = focused ? Brushes.White : Ui.B("#323B36");
+        };
         tile.OnFocus = () => Focus.FocusItem(tile);
         tile.OnSelected = () => { };
         tile.Activated = activate;
-        Ui.Place(tile, x, y, width, 46);
+        Ui.Place(tile, x, y, width, 38);
         _keys.Add(tile);
         Children.Add(tile);
     }

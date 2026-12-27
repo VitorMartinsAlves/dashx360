@@ -199,12 +199,12 @@ public sealed partial class MainWindow : Window
     {
         // Top-right profile chrome (in Metro only)
         _plainHeaderState = new Canvas { Width = 360, Height = 40 };
-        Ui.Place(_plainHeaderState, 830, 36);
+        Ui.Place(_plainHeaderState, 824, 37);
         _gamertagText = Ui.ShadowTx(_store.Profile.Gamertag, 19, Ui.B("#F2FFFFFF"), FontWeight.Normal, Color.FromArgb(130, 0, 0, 0), 182, TextAlignment.Right);
-        Ui.Place(_gamertagText, 0, 2, 180, 30);
+        Ui.Place(_gamertagText, 99, 4, 220, 30);
         _plainHeaderState.Children.Add(_gamertagText);
         _avatarHost = Ui.Avatar(_store.ResolveGamerPicture(_store.Profile.GamerPicturePath), 31, 0, Ui.B("#FF028D02"), 2);
-        Ui.Place(_avatarHost, 318, 2);
+        Ui.Place(_avatarHost, 329, 5);
         _avatarHost.Cursor = new Cursor(StandardCursorType.Hand);
         _avatarHost.PointerPressed += (_, e) => { if (e.GetCurrentPoint(_avatarHost).Properties.IsLeftButtonPressed) { MarkActivity(); OpenProfileEditor(); e.Handled = true; } };
         _plainHeaderState.Children.Add(_avatarHost);
@@ -281,29 +281,17 @@ public sealed partial class MainWindow : Window
     {
         _footerLayer.Children.Clear();
         if (_inBlades) return;
-        var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 18 };
-        Ui.Place(left, 112, 22);
-        void Add(string letter, Color c, string label) => left.Children.Add(PromptBadge.Button(letter, c, label, 15.5));
-
-        Add("A", Color.FromRgb(108, 179, 68), "Select");
-        Add("B", Color.FromRgb(214, 70, 60), "Back");
-        Add("X", Color.FromRgb(79, 139, 224), "Details");
-        Add("Y", Color.FromRgb(224, 195, 60), "Search");
-        Add("LB", Color.FromRgb(108, 179, 68), "Previous");
-        Add("RB", Color.FromRgb(108, 179, 68), "Next");
-        _footerLayer.Children.Add(left);
-
-        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = HorizontalAlignment.Right };
-        var guide = Ui.ShadowTx("Guide: Back + Start", 14, Ui.B("#CCFFFFFF"));
-        right.Children.Add(guide);
-        var pill = new Border
+        var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7 };
+        Ui.Place(left, 112, 36);
+        void Add(string letter, Color color, string label)
         {
-            Background = Ui.B("#33FFFFFF"), CornerRadius = new CornerRadius(11), Padding = new Thickness(10, 3),
-            Child = Ui.Tx(WantsBlades ? "BLADES" : "METRO", 11.5, Ui.B("#EEFFFFFF"), FontWeight.SemiBold)
-        };
-        right.Children.Add(pill);
-        Ui.Place(right, 900, 25, 280, 26);
-        _footerLayer.Children.Add(right);
+            var glyph = Ui.Tx(letter, 12, Brushes.White, FontWeight.Bold, align: TextAlignment.Center);
+            left.Children.Add(Ui.Box(glyph, Ui.B(color), 18, 18, 9));
+            left.Children.Add(Ui.Tx(label + "   ", 15, Brushes.White));
+        }
+        Add("A", Color.FromRgb(108, 179, 68), "Select");
+        if (_tab != 7) Add("Y", Color.FromRgb(224, 195, 60), "Search");
+        _footerLayer.Children.Add(left);
     }
 
     private void MarkActivity()
@@ -327,7 +315,7 @@ public sealed partial class MainWindow : Window
             _statsState.IsVisible = true;
             RebuildStatsState();
         }
-        _blades?.Tick();
+        if (_overlay is GuideOverlay guide) guide.RefreshClock();
         if (_overlay is MusicPlayerOverlay mp) mp.Tick();
     }
 
@@ -510,7 +498,7 @@ public sealed partial class MainWindow : Window
     {
         Dispatcher.UIThread.Post(() =>
         {
-            if (!_revealed) return;
+            if (!_revealed || !_store.Settings.EnableControllerInput) return;
             if (connected) ShowToast("Controller connected", name, "controller");
             else ShowToast("Controller disconnected", name + " was removed", "controller");
             if (_overlay is SettingsViewOverlay sv) sv.RefreshData();
@@ -521,7 +509,6 @@ public sealed partial class MainWindow : Window
     {
         if (_overlay is MusicPlayerOverlay mp) mp.RefreshData();
         else if (_overlay is GuideOverlay guide) guide.RefreshMusic();
-        _blades?.Tick();
     }
 
     private void OnMusicTracksChanged()

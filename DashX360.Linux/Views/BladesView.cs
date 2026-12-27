@@ -14,6 +14,12 @@ public sealed class BladesView : Canvas
     private static readonly string[] Keys = { "marketplace", "xbox live", "games", "media", "system" };
     private static readonly string[] Titles = { "Marketplace", "Xbox LIVE", "Games", "Media", "System" };
     private static readonly string[] Masks = { "Marketplace", "XboxLive", "Games", "Media", "System" };
+    // Left pixel of each separated rail in the five 1920×1080 source states.
+    private static readonly int[,] RailLeft = {
+        { 38, 1450, 1535, 1607, 1679 }, { 47, 116, 1519, 1589, 1660 },
+        { 48, 114, 183, 1585, 1652 }, { 47, 116, 184, 257, 1657 },
+        { 45, 119, 192, 257, 324 }
+    };
     private static readonly Color[] Accents = { Color.Parse("#E75E0C"), Color.Parse("#F9B71B"),
         Color.Parse("#2CB52A"), Color.Parse("#2294DE"), Color.Parse("#8F58D6") };
     private static readonly double[] ContentLeft = { 158, 196, 253, 305, 357 };
@@ -21,12 +27,12 @@ public sealed class BladesView : Canvas
     private readonly MainWindow _shell;
     private readonly FocusGroup _focus = new();
     private readonly Canvas _content = new() { Width = Ui.W, Height = Ui.H };
+    private readonly List<(Image Image, int Index)> _rails = new();
     private readonly (string Title, string Icon, Action Open)[][] _menus;
     private int _index = 2;
     private TextBlock? _gamertag;
     private TextBlock? _gamerscore;
     private Border? _avatar;
-    private TextBlock? _clock;
 
     public BladesView(MainWindow shell)
     {
@@ -81,10 +87,20 @@ public sealed class BladesView : Canvas
     public void SetBlade(int index, bool animate)
     {
         if (_index == index) return;
-        int direction = Math.Sign(index - _index);
+        int previous = _index;
+        int direction = Math.Sign(index - previous);
         _index = index;
         Build();
-        if (animate) AnimateContent(38 * direction);
+        if (!animate) return;
+        AnimateContent(38 * direction);
+        foreach (var (rail, railIndex) in _rails)
+        {
+            double offset = (RailLeft[previous, railIndex] - RailLeft[index, railIndex]) * (Ui.W / 1920);
+            if (offset == 0) continue;
+            var transform = new TranslateTransform(offset, 0);
+            rail.RenderTransform = transform;
+            Anim.Run(220, progress => transform.X = offset * (1 - progress));
+        }
     }
 
     public void HandleAction(DashboardAction action)
@@ -93,15 +109,15 @@ public sealed class BladesView : Canvas
         {
             case DashboardAction.Left: _shell.SetBlade(_index - 1, playSound: true); break;
             case DashboardAction.Right: _shell.SetBlade(_index + 1, playSound: true); break;
-            case DashboardAction.Details: _shell.OpenProfileEditor(); break;
+            case DashboardAction.Details:
+                var profile = _shell.Store.Profile;
+                profile.OnlineStatus = profile.OnlineStatus == "Offline" ? "Online" : "Offline";
+                _shell.Store.SaveProfile();
+                Build();
+                break;
             case DashboardAction.Back: _shell.PlaySound("back"); break;
             default: _focus.MoveOrActivate(action); break;
         }
-    }
-
-    public void Tick()
-    {
-        if (_clock != null) _clock.Text = DateTime.Now.ToString("h:mm tt");
     }
 
     public void RefreshProfile()
@@ -151,13 +167,15 @@ public sealed class BladesView : Canvas
         _content.RenderTransform = null;
         _content.Opacity = 1;
         _focus.Clear();
+        _rails.Clear();
         _gamertag = _gamerscore = null;
         _avatar = null;
         var accent = Accents[_index];
-        var body = new RadialGradientBrush { Center = new RelativePoint(.51, .58, RelativeUnit.Relative) };
-        body.GradientStops.Add(new GradientStop(Ui.Blend(accent, Colors.Black, .30), 0));
-        body.GradientStops.Add(new GradientStop(Ui.Blend(accent, Colors.White, .12), .65));
-        body.GradientStops.Add(new GradientStop(Ui.Blend(accent, Colors.Black, .22), 1));
+        var body = new RadialGradientBrush { Center = new RelativePoint(.52, .49, RelativeUnit.Relative) };
+        body.GradientStops.Add(new GradientStop(Ui.Blend(accent, Colors.Black, .32), 0));
+        body.GradientStops.Add(new GradientStop(accent, .45));
+        body.GradientStops.Add(new GradientStop(Ui.Blend(accent, Colors.White, .19), .72));
+        body.GradientStops.Add(new GradientStop(Ui.Blend(accent, Colors.Black, .23), 1));
         Background = body;
         foreach (var edge in new[] { "Top", "Bottom" })
         {
@@ -175,39 +193,38 @@ public sealed class BladesView : Canvas
             foreach (int i in Enumerable.Range(0, Keys.Length).OrderByDescending(i => Math.Abs(i - _index)))
             {
                 string name = _index == 3 && i == 0 ? "marketplace.png" : $"{Keys[i]} blade.png";
-                AddArtwork(this, $"{folder}/{name}");
+                var rail = AddArtwork(this, $"{folder}/{name}");
+                if (rail != null) _rails.Add((rail, i));
             }
         }
         else BuildOriginalRails(x: ContentLeft[_index] - 20, right: ContentRight[_index] + 18, accent);
 
         Children.Add(_content);
         double x = ContentLeft[_index], right = ContentRight[_index];
-        double menuWidth = Math.Min(407, (right - x) * .51);
+        double menuWidth = Math.Min(408, (right - x) * .51);
         AddText(_content, Titles[_index], x + 6, 54, menuWidth, 31, Brushes.White);
-        _clock = AddText(_content, "", right - 110, 57, 110, 16, Brushes.White, TextAlignment.Right);
         bool showProfile = _index is 1 or 2 or 3;
         if (showProfile) BuildProfile(x, menuWidth - 12);
         var menu = _menus[_index];
         for (int i = 0; i < menu.Length; i++)
         {
             var entry = menu[i];
-            AddRow(entry.Title, entry.Icon, x, (showProfile ? 264 : 157) + i * 43,
-                menuWidth, 41, entry.Open);
+            AddRow(entry.Title, entry.Icon, x, (showProfile ? 266 : 118) + i * 42,
+                menuWidth, 42, entry.Open, entryIndex: i);
         }
 
         AddPromotion(x + menuWidth + 20, right - x - menuWidth - 20);
         if (showProfile)
         {
             var game = _shell.Store.Library.Games.FirstOrDefault(g => g.Id == _shell.Store.Settings.OpenTrayGameId);
-            AddRow(game?.Title ?? "Open Tray", "disc", x + 3, 527, right - x - 3, 49, _shell.OpenTrayFromAnywhere, radius: 24);
+            AddRow(game?.Title ?? "Open Tray", "tray", x + 10, 526, right - x - 10, 55, _shell.OpenTrayFromAnywhere, radius: 27.5);
         }
 
-        _content.Children.Add(PromptBadgeAt("X", Color.Parse("#4F8BE0"), "Profile", x + 15));
-        _content.Children.Add(PromptBadgeAt("A", Color.Parse("#6CB344"), "Select", right - 128));
-        AddText(_content, "‹  LB / RB  ›", x, 661, right - x, 15, Brushes.White, TextAlignment.Center);
+        bool signedIn = _shell.Store.Profile.OnlineStatus != "Offline";
+        AddFooterButton("X", signedIn ? "Sign Out" : "Sign In", "Y", x + 25, rightAligned: false);
+        AddFooterButton("A", "Select", "B", right - 91, rightAligned: true);
         _focus.Focus(0, silent: true);
         RefreshProfile();
-        Tick();
     }
 
     private void BuildOriginalRails(double x, double right, Color accent)
@@ -257,7 +274,9 @@ public sealed class BladesView : Canvas
             width, 140, 8, Ui.B("#6042573F"), 1);
         Ui.Place(card, x, 98);
         _content.Children.Add(card);
-        _gamertag = AddText(panel, "", 13, 3, width - 26, 26, Ui.B("#171C16"));
+        var band = Ui.Box(null, Ui.B("#68F5CC52"), width - 2, 36, 7);
+        panel.Children.Add(band);
+        _gamertag = AddText(panel, "", 13, 3, width - 26, 27, Ui.B("#171C16"));
         _avatar = Ui.Avatar(null, 76, 2, Ui.B("#60708070"), 2);
         Ui.Place(_avatar, 14, 48);
         panel.Children.Add(_avatar);
@@ -271,10 +290,10 @@ public sealed class BladesView : Canvas
 
     private void AddPromotion(double x, double width)
     {
-        var logo = Ui.Img("Assets/Misc/Xbox_360-Logo.wine.png");
+        var logo = Ui.Img(_index is 2 or 3 ? "Assets/Misc/xbox-360-1.png" : $"{Artwork}/ProvidedIcons/livelogo.png");
         if (logo.Source != null)
         {
-            Ui.Place(logo, x + 20, 108, width - 40, 135);
+            Ui.Place(logo, x + 20, 103, width - 40, 133);
             _content.Children.Add(logo);
         }
         else
@@ -288,38 +307,80 @@ public sealed class BladesView : Canvas
         {
             0 => "Explore games, video and entertainment.",
             1 => "See what your friends are playing and get together.",
-            2 => "Games. Tournaments.\nEntertainment. All the rewards.\nEndless possibilities.",
+            2 => "Games. Tournaments.\nEntertainment. All the\nrewards. Endless possibilities.\nWhat are you waiting for?",
             3 => "Your music, pictures and videos.",
             _ => "Manage your dashboard, storage and preferences."
         };
         AddText(_content, title, x, 268, width, 26, Ui.B("#151D16"));
-        var body = Ui.Tx(detail, 22, Ui.B("#151D16"), width: width, wrap: true);
-        Ui.Place(body, x, 309);
+        var body = Ui.Tx(detail, 23, Ui.B("#151D16"), width: width - 14, wrap: true);
+        body.LineHeight = 31;
+        Ui.Place(body, x + 14, 308);
         _content.Children.Add(body);
         if (_index != 2) return;
         var liveLogo = Ui.Img($"{Artwork}/ProvidedIcons/livelogo.png");
         liveLogo.Margin = new Thickness(90, 11);
         Control bannerContent = liveLogo.Source != null ? liveLogo :
             Ui.Tx("DASHX360  /  GAMES", 22, Brushes.White, FontWeight.Medium, align: TextAlignment.Center);
-        var banner = Ui.Box(bannerContent, Ui.VGradient(Color.Parse("#AC5F6D61"), Color.Parse("#CC414D43")),
-            391, 84, 8, Ui.B("#67505C52"), 1);
+        var bannerLayer = new Grid { ClipToBounds = true };
+        bannerLayer.Children.Add(new CustomControl
+        {
+            RenderAction = (ctx, w, h) =>
+            {
+                for (int i = 0; i < 4; i++)
+                    ctx.DrawEllipse(null, new Pen(Ui.B("#68B4CB28"), 1.4), new Point(-9, h / 2), 24 + i * 16, 24 + i * 16);
+            }
+        });
+        bannerLayer.Children.Add(bannerContent);
+        var banner = Ui.Box(bannerLayer, Ui.VGradient(Color.Parse("#AC5F6D61"), Color.Parse("#CC414D43")),
+            391, 92, 8, Ui.B("#67505C52"), 1);
         Ui.Place(banner, ContentLeft[_index], 410);
         _content.Children.Add(banner);
     }
 
-    private void AddRow(string title, string icon, double x, double y, double width, double height, Action open, double radius = 3)
+    private void AddRow(string title, string icon, double x, double y, double width, double height, Action open,
+        int entryIndex = -1, double radius = 3)
     {
+        bool tray = entryIndex < 0;
+        string file = (_index, entryIndex) switch
+        {
+            (1, 0) => "dashcomm__ico_64x_InsideXbox.png",
+            (1, 1) or (2, _) => title + ".png",
+            (4, 5) => "XBOX LIVE Vision.png",
+            _ => title.ToLowerInvariant() + ".png"
+        };
+        var artwork = tray ? null : BitmapCache.Get($"{Artwork}/ProvidedIconsFit/{Keys[_index]}/{file}");
         var label = new CustomControl
         {
             Width = width, Height = height, IsHitTestVisible = false,
             RenderAction = (ctx, w, h) =>
             {
                 if (w <= 76 || h <= 0) return;
-                IconRenderer.Draw(ctx, icon, 35, h / 2, 24, Ui.B("#324838"));
-                Draw.TextAt(ctx, title, 66, (h - 25) / 2, 21, Ui.B("#111B12"), maxWidth: w - 76);
+                if (tray)
+                {
+                    var glass = new RadialGradientBrush { GradientStops = new GradientStops
+                        { new(Color.Parse("#8DFFFFFF"), 0), new(Color.Parse("#143B5B2B"), 1) } };
+                    ctx.DrawEllipse(glass, new Pen(Ui.B("#70405228"), 1.5), new Point(28, h / 2), 27, 27);
+                    var eject = new StreamGeometry();
+                    using (var path = eject.Open())
+                    {
+                        path.BeginFigure(new Point(20, h / 2), true);
+                        path.LineTo(new Point(31, h / 2 - 10));
+                        path.LineTo(new Point(31, h / 2 + 10));
+                        path.EndFigure(true);
+                    }
+                    ctx.DrawGeometry(Ui.B("#88516E38"), null, eject);
+                    ctx.FillRectangle(Ui.B("#88516E38"), new Rect(34, h / 2 - 10, 3, 20));
+                }
+                else if (artwork != null)
+                    Draw.DrawImageContain(ctx, artwork, new Rect(22, (h - 28) / 2, 28, 28));
+                else
+                    IconRenderer.Draw(ctx, icon, 36, h / 2, 25, Ui.B("#EAF3E8"));
+                if (!tray)
+                    ctx.DrawLine(new Pen(Ui.B("#50315C2E"), 1), new Point(0, h - .5), new Point(w, h - .5));
+                Draw.TextAt(ctx, title, tray ? 80 : 67, (h - 25) / 2, 21, Ui.B("#111B12"), maxWidth: w - 94);
             }
         };
-        var normal = Ui.VGradient(Color.Parse("#35FFFFFF"), Color.Parse("#16001400"));
+        var normal = tray ? Ui.VGradient(Color.Parse("#65FFFFFF"), Color.Parse("#1E3B5B2B")) : Brushes.Transparent;
         var row = new TileButton(label, normal, radius) { SoftFocus = true, DesignBounds = new Rect(x, y, width, height) };
         row.OnFocus = () => _focus.FocusItem(row);
         row.FocusVisualChanged = selected => row.Background = selected
@@ -330,11 +391,21 @@ public sealed class BladesView : Canvas
         _content.Children.Add(row);
     }
 
-    private static Control PromptBadgeAt(string letter, Color color, string label, double x)
+    private void AddFooterButton(string letter, string label, string inactive, double x, bool rightAligned)
     {
-        var badge = PromptBadge.Button(letter, color, label);
-        Ui.Place(badge, x, 658);
-        return badge;
+        var art = Ui.Img($"{Artwork}/ProvidedIcons/{letter}-Button.png");
+        Control face = art.Source != null ? art : Ui.Box(null,
+            Ui.VGradient(Color.Parse(letter == "A" ? "#6CB344" : "#4F8BE0"), Color.Parse("#344544")), 24, 24, 12);
+        Ui.Place(face, x, 659, 24, 24);
+        _content.Children.Add(face);
+        AddText(_content, letter, x, 662, 24, 14, Brushes.White, TextAlignment.Center);
+        AddText(_content, label, rightAligned ? x - 123 : x + 38, 657, 111, 20, Brushes.White,
+            rightAligned ? TextAlignment.Right : TextAlignment.Left);
+        double ghostX = x + (rightAligned ? -17 : 17);
+        var ghost = Ui.Box(null, Ui.B("#67F4F4F4"), 23, 23, 11.5);
+        Ui.Place(ghost, ghostX, 632);
+        _content.Children.Add(ghost);
+        AddText(_content, inactive, ghostX, 635, 23, 13, Ui.B("#779876"), TextAlignment.Center);
     }
 
     private static TextBlock AddText(Canvas canvas, string text, double x, double y, double width,

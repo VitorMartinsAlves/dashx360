@@ -7,54 +7,6 @@ using DashX360.Linux.Services;
 
 namespace DashX360.Linux.Views;
 
-public sealed class GuideTabVisual : Control
-{
-    public string Title { get; set; } = string.Empty;
-    public bool Selected { get; set; }
-    public bool IsHighlighted { get; set; }
-    public Color Accent { get; set; } = Color.FromRgb(4, 150, 34);
-    public bool BladesStyle { get; set; }
-
-    public override void Render(DrawingContext ctx)
-    {
-        double w = Bounds.Width, h = Bounds.Height;
-        if (w <= 2 || h <= 2) return;
-        var area = new Rect(0, 0, w, h);
-        if (BladesStyle)
-        {
-            var top = Selected ? Ui.Blend(Accent, Colors.White, 0.22) : Ui.Blend(Accent, Colors.Black, 0.52);
-            var bottom = Selected ? Ui.Blend(Accent, Colors.Black, 0.22) : Ui.Blend(Accent, Colors.Black, 0.78);
-            ctx.DrawRectangle(Ui.VGradient(top, bottom), new Pen(Selected ? new SolidColorBrush(Color.FromArgb(210, 255, 255, 255)) : new SolidColorBrush(Color.FromArgb(60, 255, 255, 255)), Selected ? 1.5 : 1), area, 3, 3);
-            var gloss = new LinearGradientBrush
-            {
-                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-                EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative)
-            };
-            gloss.GradientStops.Add(new GradientStop(Color.FromArgb(Selected ? (byte)70 : (byte)30, 255, 255, 255), 0));
-            gloss.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 1));
-            ctx.FillRectangle(gloss, new Rect(1, 1, w - 2, h * 0.5), 2, 2);
-            Draw.TextAt(ctx, Title, 0, (h - 19) / 2 - 0.5, 15.5, Selected ? Brushes.White : Ui.B("#D0FFFFFF"), Selected ? FontWeight.SemiBold : FontWeight.Medium, w, TextAlignment.Center, shadow: Selected);
-            if (IsHighlighted)
-            {
-                ctx.DrawRectangle(null, new Pen(Brushes.White, 2.4), new Rect(1.2, 1.2, w - 2.4, h - 2.4), 3, 3);
-            }
-        }
-        else
-        {
-            if (IsHighlighted)
-            {
-                ctx.DrawRectangle(Ui.B("#30FFFFFF"), null, new Rect(0, 2, w, h - 4), 4, 4);
-                ctx.DrawRectangle(null, new Pen(Ui.B("#E6FFFFFF"), 2), new Rect(1, 3, w - 2, h - 6), 3, 3);
-            }
-            Draw.TextAt(ctx, Title, 0, (h - 19) / 2 - 1, 15.5, Selected || IsHighlighted ? Brushes.White : Ui.B("#A8FFFFFF"), Selected ? FontWeight.SemiBold : FontWeight.Normal, w, TextAlignment.Center, shadow: true);
-            if (Selected)
-            {
-                ctx.FillRectangle(new SolidColorBrush(Accent), new Rect(w * 0.16, h - 3.5, w * 0.68, 3), 1.5, 1.5);
-            }
-        }
-    }
-}
-
 public sealed class GuideChromeVisual : Control
 {
     public bool BladesStyle { get; set; }
@@ -248,12 +200,10 @@ public sealed class GuideOverlay : OverlayBase
     private int _tab;
     private bool _bladesStyle;
     private int _itemStart;
-    private bool _focusTabRequested;
     private string _friendTag = string.Empty;
     private int _friendSort;
     private readonly HashSet<string> _party = new();
     private TextBlock? _musicTitle;
-    private TextBlock? _musicSub;
     private TextBlock? _clockText;
 
     public override bool CloseOnBack => true;
@@ -288,7 +238,7 @@ public sealed class GuideOverlay : OverlayBase
     public override void OnOpened()
     {
         if (Focus.Items.Count == 0) return;
-        if (_section == "main") Focus.Focus(_focusTabRequested ? Math.Clamp(_tab, 0, 4) : Math.Min(_itemStart, Focus.Items.Count - 1), silent: true);
+        if (_section == "main") Focus.Focus(Math.Min(_itemStart, Focus.Items.Count - 1), silent: true);
         else Focus.Focus(0, silent: true);
     }
 
@@ -296,7 +246,6 @@ public sealed class GuideOverlay : OverlayBase
     {
         if (_section == "main") return false;
         _section = _section == "friend" ? "friends" : "main";
-        _focusTabRequested = false;
         Shell.PlaySound("guide-back");
         Build();
         return true;
@@ -307,7 +256,7 @@ public sealed class GuideOverlay : OverlayBase
         if (action is DashboardAction.PreviousTab or DashboardAction.NextTab && _section == "main")
         {
             int d = action == DashboardAction.NextTab ? 1 : -1;
-            ChangeTab((_tab + d + TabNames.Length) % TabNames.Length, focusTab: false);
+                ChangeTab((_tab + d + TabNames.Length) % TabNames.Length);
             return;
         }
         base.Handle(action);
@@ -325,23 +274,19 @@ public sealed class GuideOverlay : OverlayBase
         {
             _musicTitle.Text = track == null ? "Nothing playing" : track.Title;
         }
-        if (_musicSub != null)
-        {
-            if (track == null)
-                _musicSub.Text = Shell.Music.Tracks.Count > 0 ? "Open Music Player to start playback" : "Choose a music folder in Settings";
-            else
-            {
-                string state = Shell.Music.IsPaused ? "Paused" : (Shell.Music.IsPlaying ? "Playing" : "Stopped");
-                _musicSub.Text = $"{track.Artist} · {state}";
-            }
-        }
-        if (_clockText != null) _clockText.Text = DateTime.Now.ToString("h:mm tt");
+        RefreshClock();
     }
 
-    private void ChangeTab(int newTab, bool focusTab)
+    public void RefreshClock()
+    {
+        if (_clockText == null) return;
+        string time = DateTime.Now.ToString("h:mm tt");
+        if (_clockText.Text != time) _clockText.Text = time;
+    }
+
+    private void ChangeTab(int newTab)
     {
         _tab = Math.Clamp(newTab, 0, TabNames.Length - 1);
-        _focusTabRequested = focusTab;
         Shell.PlaySound($"guide-blade-switch-{(_tab == 0 ? 1 : _tab)}");
         Build();
     }
@@ -351,18 +296,25 @@ public sealed class GuideOverlay : OverlayBase
         Children.Clear();
         Focus.Clear();
         _musicTitle = null;
-        _musicSub = null;
         _clockText = null;
         _itemStart = 0;
 
         var accent = TabAccents[Math.Clamp(_tab, 0, TabAccents.Length - 1)];
         OverlayKit.AddBackdrop(this, _bladesStyle ? 0.92 : 0.78, _bladesStyle ? "#000000" : "#0B7A1E", radial: !_bladesStyle);
-        var chrome = new GuideChromeVisual { Width = 1280, Height = 720, BladesStyle = _bladesStyle, Accent = accent, IsHitTestVisible = false };
-        Ui.Place(chrome, 0, 0);
-        Children.Add(chrome);
-
-        BuildHeader(accent);
-        BuildSideCard();
+        if (!_bladesStyle && _section == "main")
+        {
+            BuildMetroHeader();
+        }
+        else if (_bladesStyle && _section == "main")
+        {
+            BuildGoldenGuide();
+        }
+        else
+        {
+            var chrome = new GuideChromeVisual { Width = 1280, Height = 720, BladesStyle = _bladesStyle, Accent = accent, IsHitTestVisible = false };
+            Children.Add(chrome);
+            BuildHeader(accent);
+        }
 
         if (_section == "main") BuildMain(accent);
         else if (_section == "friends") BuildFriends(accent);
@@ -373,6 +325,88 @@ public sealed class GuideOverlay : OverlayBase
 
         AddGuideFooter();
         if (IsLoaded) OnOpened();
+    }
+
+    private void BuildGoldenGuide()
+    {
+        var chrome = new CustomControl
+        {
+            IsHitTestVisible = false,
+            RenderAction = (ctx, w, h) =>
+            {
+                if (w <= 1 || h <= 1) return;
+                // The original Guide shell is a 560 px blade, separate from the dashboard rails.
+                var body = Geometry.Parse("M0,0 L544,0 L531,86 Q550,83 550,98 L536,462 Q538,482 522,517 Q500,550 544,720 L0,720 Z");
+                ctx.DrawGeometry(Ui.HGradient(Color.Parse("#F4C31D"), Color.Parse("#D8A91D")), new Pen(Ui.B("#46432F"), 3), body);
+                using (ctx.PushGeometryClip(body))
+                {
+                    var pattern = new Pen(Ui.B("#18815D00"), 2);
+                    for (int y = 7; y < 720; y += 44)
+                    for (int x = 18; x < 515; x += 57)
+                    {
+                        var point = new Point(x + ((y / 44) % 2) * 21, y);
+                        ctx.DrawEllipse(null, pattern, point, 10, 10);
+                        ctx.DrawLine(pattern, point + new Vector(-6, -7), point + new Vector(6, 7));
+                        ctx.DrawLine(pattern, point + new Vector(6, -7), point + new Vector(-6, 7));
+                    }
+                    var cap = Ui.VGradient(Color.Parse("#403C1F"), Color.Parse("#E6BB0F"));
+                    var top = Geometry.Parse("M0,0 L521,0 L505,76 Q503,95 472,95 L0,95 Z");
+                    ctx.DrawGeometry(cap, new Pen(Ui.B("#E8E9CA"), 2), top);
+                    ctx.FillRectangle(cap, new Rect(0, 574, w, h - 574));
+                    ctx.DrawLine(new Pen(Ui.B("#E3E7C7"), 2), new Point(0, 574), new Point(503, 574));
+                }
+                var edge = Geometry.Parse("M529,0 L515,84 Q493,250 499,464 Q500,507 504,552 Q512,638 529,720");
+                ctx.DrawGeometry(null, new Pen(Ui.B("#FAF2B9"), 3), edge);
+            }
+        };
+        Ui.Place(chrome, 0, 0, 560, 720);
+        Children.Add(chrome);
+        var title = Ui.Tx(TabNames[_tab], 24, Ui.B("#F4F5D9"));
+        Ui.Place(title, 102, 62, 270, 28);
+        Children.Add(title);
+        _clockText = Ui.Tx(DateTime.Now.ToString("h:mm tt"), 20, Ui.B("#F4F5D9"), width: 100, align: TextAlignment.Right);
+        Ui.Place(_clockText, 373, 64);
+        Children.Add(_clockText);
+        var profile = Ui.Box(null, Ui.B("#18FFFFFF"), 371, 82, 3, Ui.B("#8097884D"), 1);
+        Ui.Place(profile, 102, 109);
+        Children.Add(profile);
+        var avatar = Ui.Avatar(Shell.ResolveProfilePicturePath(), 62, 0, Ui.B("#8097884D"), 1);
+        Ui.Place(avatar, 110, 119);
+        Children.Add(avatar);
+        var tag = Ui.Tx(Shell.Store.Profile.Gamertag, 21, Ui.B("#33301F"), FontWeight.SemiBold, 275);
+        Ui.Place(tag, 185, 119);
+        Children.Add(tag);
+        var score = Ui.Tx($"{Shell.Store.Profile.Gamerscore:N0} G  ·  {Shell.Store.Profile.OnlineStatus}", 18, Ui.B("#514B2D"), width: 272);
+        Ui.Place(score, 185, 150);
+        Children.Add(score);
+    }
+
+    private void BuildMetroHeader()
+    {
+        var guide = Ui.Tx("Xbox Guide", 23, Ui.B("#E8EAEB"), FontWeight.Light);
+        Ui.Place(guide, 354, 165);
+        Children.Add(guide);
+        var avatar = Ui.Avatar(Shell.ResolveProfilePicturePath(), 48);
+        Ui.Place(avatar, 607, 146);
+        Children.Add(avatar);
+        _clockText = Ui.Tx(DateTime.Now.ToString("h:mm tt"), 21, Ui.B("#E8EAEB"), FontWeight.SemiBold, 126, TextAlignment.Center);
+        Ui.Place(_clockText, 777, 179);
+        Children.Add(_clockText);
+        var status = new CustomControl
+        {
+            IsHitTestVisible = false,
+            RenderAction = (ctx, w, h) =>
+            {
+                ctx.DrawRectangle(null, new Pen(Ui.B("#E1E5E6"), 2), new Rect(0, 6, 25, 12));
+                ctx.FillRectangle(Ui.B("#E1E5E6"), new Rect(25, 8, 4, 8));
+                if (Shell.ControllerSummary != "No controller")
+                    ctx.FillRectangle(Ui.B("#E1E5E6"), new Rect(4, 9, 16, 6));
+                ctx.DrawEllipse(null, new Pen(Ui.B(Ui.AccentColor(Shell.Store.Settings.DashboardTileColor)), 2),
+                    new Point(62, 12), 10, 10);
+            }
+        };
+        Ui.Place(status, 802, 153, 86, 24);
+        Children.Add(status);
     }
 
     private void BuildHeader(Color accent)
@@ -403,86 +437,25 @@ public sealed class GuideOverlay : OverlayBase
         if (_bladesStyle) _clockText.TextAlignment = TextAlignment.Right;
     }
 
-    private void BuildSideCard()
-    {
-        if (_section != "main") return;
-        double x = _bladesStyle ? 948 : 880;
-        double y = _bladesStyle ? 190 : 150;
-        double w = _bladesStyle ? 268 : 340;
-        double h = _bladesStyle ? 360 : 420;
-        var card = OverlayKit.Card(null, 10, 0.66);
-        Ui.Place(card, x, y, w, h);
-        var c = new Canvas { Width = w, Height = h };
-        card.Child = c;
-        Children.Add(card);
-
-        double cx = 20;
-        var avatar = Ui.Avatar(Shell.ResolveProfilePicturePath(), 52, 4, Ui.B("#CCFFFFFF"), 2);
-        Ui.Place(avatar, cx, 20);
-        c.Children.Add(avatar);
-        var tag = Ui.Tx(Shell.Store.Profile.Gamertag, 19, Brushes.White, FontWeight.SemiBold);
-        Ui.Place(tag, cx + 64, 18, w - 80, 26);
-        c.Children.Add(tag);
-        var status = Ui.Tx("● " + Shell.Store.Profile.OnlineStatus, 13.5, Ui.B("#FF86E06C"), FontWeight.Medium);
-        Ui.Place(status, cx + 64, 46, w - 80, 20);
-        c.Children.Add(status);
-
-        var line1 = new Border { Width = w - 40, Height = 1, Background = Ui.B("#22FFFFFF") };
-        Ui.Place(line1, cx, 88);
-        c.Children.Add(line1);
-
-        var scoreLabel = Ui.Tx("GAMERSCORE", 11.5, Ui.B("#99FFFFFF"), FontWeight.SemiBold);
-        scoreLabel.LetterSpacing = 1.4;
-        Ui.Place(scoreLabel, cx, 102);
-        c.Children.Add(scoreLabel);
-        var score = Ui.Tx(Shell.Store.Profile.Gamerscore.ToString("N0") + " G", 30, Brushes.White, FontWeight.Light);
-        Ui.Place(score, cx, 118, 180, 40);
-        c.Children.Add(score);
-        var stars = Ui.Tx("★★★★★", 17, Ui.B("#FFFFD24A"));
-        Ui.Place(stars, cx, 160, 160, 24);
-        c.Children.Add(stars);
-        var zone = Ui.Tx("Zone · " + Shell.Store.Profile.Motto, 13, Ui.B("#B8FFFFFF"));
-        Ui.Place(zone, cx, 186, w - 40, 20);
-        c.Children.Add(zone);
-
-        var line2 = new Border { Width = w - 40, Height = 1, Background = Ui.B("#22FFFFFF") };
-        Ui.Place(line2, cx, 218);
-        c.Children.Add(line2);
-
-        var nowPlaying = Ui.Tx("NOW PLAYING", 11.5, Ui.B("#99FFFFFF"), FontWeight.SemiBold);
-        nowPlaying.LetterSpacing = 1.4;
-        Ui.Place(nowPlaying, cx, 232);
-        c.Children.Add(nowPlaying);
-        _musicTitle = Ui.Tx("Nothing playing", 17, Brushes.White, FontWeight.Medium, w - 40);
-        Ui.Place(_musicTitle, cx, 250, w - 40, 24);
-        c.Children.Add(_musicTitle);
-        _musicSub = Ui.Tx("", 13, Ui.B("#B8FFFFFF"), FontWeight.Normal, w - 40);
-        Ui.Place(_musicSub, cx, 276, w - 40, 20);
-        c.Children.Add(_musicSub);
-
-        var line3 = new Border { Width = w - 40, Height = 1, Background = Ui.B("#22FFFFFF") };
-        Ui.Place(line3, cx, 312);
-        c.Children.Add(line3);
-        var tipLabel = Ui.Tx("QUICK TIPS", 11.5, Ui.B("#99FFFFFF"), FontWeight.SemiBold);
-        tipLabel.LetterSpacing = 1.4;
-        Ui.Place(tipLabel, cx, 326);
-        c.Children.Add(tipLabel);
-        var tips = Ui.Tx("LB / RB switch guide tabs\nY opens Search anywhere\nB steps back to the dashboard", 13, Ui.B("#C4FFFFFF"), FontWeight.Normal, w - 40);
-        tips.LineHeight = 22;
-        Ui.Place(tips, cx, 346, w - 40, 70);
-        c.Children.Add(tips);
-        RefreshMusic();
-    }
-
     private void AddGuideFooter()
     {
+        if (_section == "main" && !_bladesStyle)
+        {
+            var prompts = OverlayVisuals.PromptStrip(("A", Color.FromRgb(108, 179, 68), "Select"),
+                ("B", Color.FromRgb(214, 70, 60), "Back"));
+            Ui.Place(prompts, 336, 537);
+            Children.Add(prompts);
+            return;
+        }
         if (_section == "main")
         {
-            OverlayKit.AddFooter(this,
+            var prompts = OverlayVisuals.PromptStrip(
                 ("A", Color.FromRgb(108, 179, 68), "Select"),
                 ("B", Color.FromRgb(214, 70, 60), "Back"),
                 ("LB", Color.FromRgb(108, 179, 68), "Prev Tab"),
                 ("RB", Color.FromRgb(108, 179, 68), "Next Tab"));
+            Ui.Place(prompts, 102, 608);
+            Children.Add(prompts);
         }
         else
         {
@@ -524,70 +497,118 @@ public sealed class GuideOverlay : OverlayBase
     private void BuildMain(Color accent)
     {
         bool blades = _bladesStyle;
-        double x0 = blades ? 68 : 56;
-        double tabY = blades ? 116 : 114;
-        double[] widths = blades ? new[] { 206.0, 150, 184, 128, 146 } : new[] { 140.0, 104, 130, 92, 104 };
-        double gap = blades ? 8 : 10;
-        double tx = x0;
-        for (int i = 0; i < TabNames.Length; i++)
-        {
-            int idx = i;
-            var visual = new GuideTabVisual
-            {
-                Title = TabNames[i],
-                Selected = _tab == i,
-                Accent = TabAccents[i],
-                BladesStyle = blades,
-                Width = widths[i],
-                Height = blades ? 46 : 40,
-                IsHitTestVisible = false
-            };
-            var btn = new TileButton(visual, Brushes.Transparent, blades ? 3 : 4, null, 0, true)
-            {
-                SoftFocus = true,
-                DesignBounds = new Rect(tx, tabY, widths[i], blades ? 46 : 40),
-                Width = widths[i],
-                Height = blades ? 46 : 40
-            };
-            btn.FocusVisualChanged = focused =>
-            {
-                visual.IsHighlighted = focused;
-                visual.InvalidateVisual();
-            };
-            btn.OnFocus = () => Focus.FocusItem(btn);
-            btn.Activated = () =>
-            {
-                if (_tab == idx)
-                {
-                    if (_itemStart < Focus.Items.Count) Focus.Focus(_itemStart);
-                    else Shell.PlaySound("guide-select");
-                }
-                else ChangeTab(idx, focusTab: true);
-            };
-            btn.ActionInterceptor = action =>
-            {
-                if (action == DashboardAction.Left) { ChangeTab((_tab - 1 + TabNames.Length) % TabNames.Length, focusTab: true); return true; }
-                if (action == DashboardAction.Right) { ChangeTab((_tab + 1) % TabNames.Length, focusTab: true); return true; }
-                return false;
-            };
-            Ui.Place(btn, tx, tabY);
-            Children.Add(btn);
-            Focus.Add(btn);
-            tx += widths[i] + gap;
-        }
-        // Divider under tabs
-        var divider = new Border { Width = PanelWidth, Height = 1, Background = Ui.HGradient(Color.FromArgb(80, 255, 255, 255), Color.FromArgb(0, 255, 255, 255)), IsHitTestVisible = false };
-        Ui.Place(divider, x0, tabY + (blades ? 54 : 48));
-        Children.Add(divider);
+        double menuX = blades ? 102 : 420;
+        double menuY = blades ? 201 : 204;
+        double menuWidth = blades ? 371 : 490;
+        double menuHeight = blades ? 364 : 315;
+        if (!blades) BuildMetroWings();
 
-        var list = new ListColumn(Focus, PanelWidth, Shell.PlaySound) { Spacing = 4, DesignX = x0, DesignY = tabY + (blades ? 70 : 64) };
+        var list = new ListColumn(Focus, menuWidth, Shell.PlaySound)
+        {
+            Spacing = 0, DesignX = menuX, DesignY = menuY
+        };
         _itemStart = Focus.Items.Count;
         void Row(string title, string? sub, string? icon, Action act, string? value = null, Action? details = null)
         {
-            var btn = list.AddRow(title, sub, icon, act, value: value, chevron: true, height: 56, configure: v => v.TitleSize = 19);
+            var btn = list.AddRow(title, sub, icon, act, value: value,
+                height: 42, configure: v =>
+                {
+                    v.TitleSize = 19;
+                    v.ClassicGuide = !blades;
+                    v.GoldenGuide = blades;
+                    v.Accent = Ui.AccentColor(Shell.Store.Settings.DashboardTileColor);
+                });
             btn.DetailsAction = details;
         }
 
+        AddMainMenuRows(Row);
+        list.Canvas.MinHeight = menuHeight;
+
+        var sv = list.InScroll(menuWidth, menuHeight);
+        sv.VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Top;
+        if (!blades) sv.Background = Ui.B("#E5EAEB");
+        Ui.Place(sv, menuX, menuY);
+        Children.Add(sv);
+        if (!blades && _tab == 3) BuildMetroTransport(menuX, menuY + 168);
+    }
+
+    private void BuildMetroWings()
+    {
+        var wings = new[] { (X: 314, W: 48, Offset: -2), (X: 362, W: 58, Offset: -1),
+            (X: 910, W: 53, Offset: 1), (X: 963, W: 45, Offset: 2) };
+        foreach (var (x, width, offset) in wings)
+        {
+            int tab = (_tab + offset + TabNames.Length) % TabNames.Length;
+            var visual = new CustomControl
+            {
+                Width = width,
+                Height = 315,
+                IsHitTestVisible = false,
+                RenderAction = (ctx, w, h) =>
+                {
+                    if (w <= 1 || h <= 1) return;
+                    using (ctx.PushTransform(Matrix.CreateRotation(Math.PI / 2) * Matrix.CreateTranslation(w / 2 + 12, 0)))
+                        Draw.TextAt(ctx, TabNames[tab], 0, 0, 20, offset == 1 ? Ui.B("#DDE2E4") : Ui.B("#455058"),
+                            FontWeight.SemiBold, h, TextAlignment.Center);
+                }
+            };
+            var fill = Ui.B(offset switch { -1 => "#E8EEEE", 1 => "#47545D", _ => "#BBC6CC" });
+            var button = new TileButton(visual, fill) { DesignBounds = new Rect(x, 204, width, 315), SoftFocus = true };
+            button.OnFocus = () => Focus.FocusItem(button);
+            button.Activated = () => ChangeTab(tab);
+            button.FocusVisualChanged = focused =>
+            {
+                button.BorderBrush = focused ? Ui.B("#9AFFE9") : Brushes.Transparent;
+                button.BorderThickness = focused ? new Thickness(2) : new Thickness(0);
+            };
+            Ui.Place(button, x, 204, width, 315);
+            Focus.Add(button);
+            Children.Add(button);
+        }
+    }
+
+    private void BuildMetroTransport(double x, double y)
+    {
+        var panel = Ui.Box(null, Ui.B("#E9EDEE"), 490, 147);
+        Ui.Place(panel, x, y);
+        Children.Add(panel);
+        _musicTitle = Ui.Tx("", 19, Ui.B("#313738"), FontWeight.Medium, 456);
+        Ui.Place(_musicTitle, x + 18, y + 42);
+        Children.Add(_musicTitle);
+        RefreshMusic();
+        var controls = new (string Icon, string Label, Action Activate)[]
+        {
+            ("prev", "Previous", Shell.Music.Previous),
+            ("play", "Play / pause", Shell.Music.PlayPause),
+            ("next", "Next", () => Shell.Music.Next()),
+            ("music", "Music player", Shell.OpenMusicPlayer)
+        };
+        for (int i = 0; i < controls.Length; i++)
+        {
+            var (icon, name, activate) = controls[i];
+            var glyph = new CustomControl
+            {
+                IsHitTestVisible = false,
+                Width = 64,
+                Height = 44,
+                RenderAction = (ctx, w, h) => IconRenderer.Draw(ctx, icon, w / 2, h / 2, 24, Ui.B("#273135"))
+            };
+            double buttonX = x + 96 + i * 74;
+            var button = new TileButton(glyph, Ui.B("#CAD3D4"), 2) { DesignBounds = new Rect(buttonX, y + 86, 64, 44) };
+            button.OnFocus = () => Focus.FocusItem(button);
+            button.Activated = activate;
+            ToolTip.SetTip(button, name);
+            Ui.Place(button, buttonX, y + 86, 64, 44);
+            Focus.Add(button);
+            Children.Add(button);
+        }
+    }
+
+    private delegate void AddGuideMenuRow(string title, string? subtitle, string? icon, Action open,
+        string? value = null, Action? details = null);
+
+    private void AddMainMenuRows(AddGuideMenuRow Row)
+    {
         switch (_tab)
         {
             case 0:
@@ -607,6 +628,7 @@ public sealed class GuideOverlay : OverlayBase
             case 2:
                 Row("Xbox Home", "Return to the dashboard home screen", "home", () => Go(() => Shell.SwitchTab(1)));
                 Row("Friends", "See who is online and what they are doing", "friends", () => EnterSection("friends"), Shell.Store.Friends.Friends.Count.ToString());
+                Row("Messages", "View messages from your friends", "chat", () => EnterSection("messages"));
                 Row("Party", "Chat and play together with friends", "controller", () => EnterSection("party"), (_party.Count + 1).ToString());
                 Row("Inside Xbox", "News and features from Xbox", "xbox", () => ShowInfo("Inside Xbox", "No new Inside Xbox stories right now."), "0");
                 Row("Minimize", "Close the Guide and resume", "close", () => Shell.CloseOverlay());
@@ -629,17 +651,6 @@ public sealed class GuideOverlay : OverlayBase
                 break;
         }
 
-        var sv = new ScrollViewer
-        {
-            Width = PanelWidth + 26,
-            Height = blades ? 466 : 458,
-            Content = list.Canvas,
-            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden,
-            Background = Brushes.Transparent
-        };
-        Ui.Place(sv, x0, tabY + (blades ? 70 : 64));
-        Children.Add(sv);
     }
 
     private void Go(Action open)
@@ -679,7 +690,6 @@ public sealed class GuideOverlay : OverlayBase
     {
         _section = section;
         _itemStart = 0;
-        _focusTabRequested = false;
         Shell.PlaySound("guide-blade-open");
         Build();
     }

@@ -24,11 +24,26 @@ public sealed class RowVisual : Control
     public double Inset { get; set; } = 0;
     public bool Dimmed { get; set; }
     public string? Badge { get; set; }
+    public bool ClassicGuide { get; set; }
+    public bool GoldenGuide { get; set; }
 
     public override void Render(DrawingContext ctx)
     {
         double w = Bounds.Width, h = Bounds.Height;
         if (w <= 2 || h <= 2) return;
+        if (ClassicGuide || GoldenGuide)
+        {
+            var foreground = IsHighlighted && !GoldenGuide ? Brushes.White : Ui.B("#333638");
+            var surface = GoldenGuide
+                ? (IsHighlighted ? Ui.HGradient(Color.Parse("#FFF7F8CE"), Color.Parse("#B5FFFFD7")) : Ui.B("#18FFFFFF"))
+                : (IsHighlighted ? Ui.B(Accent) : Ui.B("#E5EAEB"));
+            ctx.FillRectangle(surface, new Rect(0, 0, w, h));
+            ctx.DrawLine(new Pen(Ui.B(GoldenGuide ? "#6A7E6123" : "#C0C8CA"), 1), new Point(0, h - .5), new Point(w, h - .5));
+            Draw.TextAt(ctx, Title, 18, (h - 24) / 2, 20, foreground, FontWeight.SemiBold, w - 106);
+            if (Icon != null) IconRenderer.Draw(ctx, Icon, w - 25, h / 2, 18, foreground);
+            if (Value.Length > 0) Draw.TextAt(ctx, Value, w - 110, (h - 24) / 2, 19, foreground, maxWidth: 61, align: TextAlignment.Right);
+            return;
+        }
 
         if (IsHighlighted)
         {

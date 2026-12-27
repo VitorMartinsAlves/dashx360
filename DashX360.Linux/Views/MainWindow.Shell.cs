@@ -25,9 +25,10 @@ public sealed partial class MainWindow
         _contentHost.Children.Clear();
         for (int i = 0; i < 8; i++)
         {
-            _tabViews[i].IsVisible = i == _tab;
             _contentHost.Children.Add(_tabViews[i]);
         }
+        _tabTransition++;
+        LayoutMetroPreviews();
         if (_tabFocus[_tab].Items.Count > 0)
         {
             int idx = Math.Clamp(_tabSavedFocus[_tab], 0, _tabFocus[_tab].Items.Count - 1);

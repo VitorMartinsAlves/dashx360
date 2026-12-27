@@ -345,6 +345,8 @@ public sealed class MetroTileVisual : Control
     public Color TileColor { get; set; } = Color.FromRgb(2, 141, 2);
     public Color PlaceholderColor { get; set; } = Color.FromRgb(30, 36, 38);
     public string? Icon { get; set; }
+    public string? IconPath { get; set; }
+    public Rect? IconSourceRect { get; set; }
     public string? BrandText { get; set; }
     public Color TitleColor { get; set; } = Colors.White;
     public bool IsImageOnly { get; set; }
@@ -364,25 +366,21 @@ public sealed class MetroTileVisual : Control
 
         if (IsGreen)
         {
-            var top = Ui.Blend(TileColor, Colors.White, 0.10);
-            var bottom = Ui.Blend(TileColor, Colors.Black, 0.16);
-            ctx.FillRectangle(Ui.VGradient(top, bottom), area);
-            // Diagonal sheen
-            var sheen = new StreamGeometry();
-            using (var gc = sheen.Open())
+            ctx.FillRectangle(Ui.B(TileColor), area);
+            var icon = BitmapCache.Get(IconPath);
+            double iconSize = Math.Min(81, Math.Min(w, h) * .53);
+            double centerY = h * .5 - 9;
+            if (icon != null)
             {
-                gc.BeginFigure(new Point(0, 0), true);
-                gc.LineTo(new Point(w * 0.72, 0));
-                gc.LineTo(new Point(w * 0.26, h));
-                gc.LineTo(new Point(0, h));
-                gc.EndFigure(true);
+                var destination = new Rect((w - iconSize) / 2, centerY - iconSize / 2, iconSize, iconSize);
+                if (IconSourceRect is { } source && source.Right <= icon.PixelSize.Width && source.Bottom <= icon.PixelSize.Height)
+                    ctx.DrawImage(icon, source, destination.Deflate(iconSize * .19));
+                else
+                    Draw.DrawImageContain(ctx, icon, destination);
             }
-            using (ctx.PushOpacity(0.07))
-                ctx.DrawGeometry(Brushes.White, null, sheen);
-            if (!string.IsNullOrEmpty(Icon))
+            else if (!string.IsNullOrEmpty(Icon))
             {
-                var iconSize = Math.Min(w, h) * 0.31;
-                IconRenderer.Draw(ctx, Icon, w / 2, h * 0.40, iconSize, Brushes.White, Ui.BGradient(top, bottom));
+                IconRenderer.Draw(ctx, Icon, w / 2, centerY, iconSize * .8, Brushes.White, Ui.B(TileColor));
             }
             DrawTitle(ctx, w, h, Brushes.White, true);
             return;
@@ -398,7 +396,7 @@ public sealed class MetroTileVisual : Control
                 var shadeBottom = Color.FromArgb(205, 0, 0, 0);
                 var shade = new LinearGradientBrush
                 {
-                    StartPoint = new RelativePoint(0, 0.32, RelativeUnit.Relative),
+                    StartPoint = new RelativePoint(0, 0.60, RelativeUnit.Relative),
                     EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative)
                 };
                 shade.GradientStops.Add(new GradientStop(shadeTop, 0));
@@ -467,7 +465,7 @@ public sealed class MetroTileVisual : Control
                 return;
             }
         }
-        Draw.TextAt(ctx, Title, 13, h - 15 - size * 1.25, size, brush, FontWeight.Medium, w - 26, shadow: !IsGreen);
+        Draw.TextAt(ctx, Title, 13, h - 10 - size * 1.22, size, brush, FontWeight.Normal, w - 26, shadow: !IsGreen);
     }
 }
 
@@ -498,72 +496,39 @@ public sealed class TabBackground : Control
             }
         }
 
-        switch (DashboardTab)
+        if (DashboardTab == 0)
         {
-            case 1: // Home
+            var bing = BitmapCache.Get("Assets/References/penguin_bing_background.png");
+            if (bing != null)
             {
-                ctx.FillRectangle(Ui.VGradient(Color.Parse("#203858"), Color.Parse("#6599B5")), area);
-                var bg = BitmapCache.Get("Assets/Generated/home-bg.jpg") ?? BitmapCache.Get("Assets/Tiles/dancecentralhome.jpg");
-                if (bg != null) Draw.DrawImageCover(ctx, bg, area);
-                else
-                {
-                    var haze = new RadialGradientBrush { Center = new RelativePoint(.56, 1, RelativeUnit.Relative) };
-                    haze.GradientStops.Add(new GradientStop(Color.Parse("#C9C6E9EF"), 0));
-                    haze.GradientStops.Add(new GradientStop(Color.Parse("#004F87B8"), 1));
-                    ctx.FillRectangle(haze, area);
-                }
-                ctx.FillRectangle(Ui.VGradient(Color.FromArgb(26, 0, 10, 30), Color.FromArgb(46, 0, 8, 24)), area);
-                break;
+                Draw.DrawImageCover(ctx, bing, area);
+                ctx.FillRectangle(Ui.B("#18000000"), area);
+                return;
             }
-            case 0: // Bing
+        }
+        var baseBrush = new LinearGradientBrush
+        {
+            StartPoint = RelativePoint.TopLeft,
+            EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+            GradientStops = new GradientStops
             {
-                ctx.FillRectangle(Ui.VGradient(Color.Parse("#FF2A2839"), Color.Parse("#FF0D1B2A")), area);
-                var bg = BitmapCache.Get("Assets/References/penguin_bing_background.png") ?? BitmapCache.Get("Assets/References/binglayout.png");
-                if (bg != null) Draw.DrawImageCover(ctx, bg, area);
-                ctx.FillRectangle(Ui.B("#1E000000"), area);
-                break;
+                new(Color.Parse("#3C4143"), 0),
+                new(Color.Parse("#666B6D"), .42),
+                new(Color.Parse("#C7C9C8"), 1)
             }
-            case 2: // Social
-                ctx.FillRectangle(Ui.VGradient(Color.Parse("#FF18222C"), Color.Parse("#FF3C505E")), area);
-                SoftGlow(ctx, w, h, 0.5, 0.62, 0.65, 0.48, 44, 40, 20);
-                break;
-            case 3: // Video
-                DrawMoody(ctx, area, w, h, "Assets/Tiles/thedarkkightvideo.jpg", 0.36, Color.Parse("#FF17191E"), Color.Parse("#FF2E343B"));
-                break;
-            case 4: // Games
-                DrawMoody(ctx, area, w, h, "Assets/Tiles/forzahorizongames.jpg", 0.34, Color.Parse("#FF14191B"), Color.Parse("#FF343D3F"));
-                break;
-            case 5: // Music
-                DrawMoody(ctx, area, w, h, "Assets/Tiles/overexposedmusic.jpg", 0.36, Color.Parse("#FF111A20"), Color.Parse("#FF1E4D5B"));
-                break;
-            case 6: // Apps
-                DrawMoody(ctx, area, w, h, "Assets/Tiles/hbogoapps.jpg", 0.30, Color.Parse("#FF14171A"), Color.Parse("#FF353C40"));
-                break;
-            default: // Settings
-                ctx.FillRectangle(Ui.VGradient(Color.Parse("#FF16241B"), Color.Parse("#FF0E1712")), area);
-                SoftGlow(ctx, w, h, 0.5, 0.42, 0.62, 0.5, 30, 100, 45);
-                break;
-        }
-    }
-
-    private static void DrawMoody(DrawingContext ctx, Rect area, double w, double h, string hero, double opacity, Color top, Color bottom)
-    {
-        ctx.FillRectangle(Ui.VGradient(top, bottom), area);
-        var bmp = BitmapCache.Get(hero);
-        if (bmp != null)
-        {
-            Draw.DrawImageCover(ctx, bmp, area, 1.05, opacity: opacity);
-        }
-        var shade = new LinearGradientBrush
-        {
-            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-            EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative)
         };
-        shade.GradientStops.Add(new GradientStop(Color.FromArgb(225, top.R, top.G, top.B), 0));
-        shade.GradientStops.Add(new GradientStop(Color.FromArgb(150, top.R, top.G, top.B), 0.45));
-        shade.GradientStops.Add(new GradientStop(Color.FromArgb(205, bottom.R, bottom.G, bottom.B), 1));
-        ctx.FillRectangle(shade, area);
-        AddHaze(ctx, w, h, 0.30);
+        ctx.FillRectangle(baseBrush, area);
+        var spot = new RadialGradientBrush
+        {
+            Center = new RelativePoint(.28, .22, RelativeUnit.Relative),
+            GradientStops = new GradientStops
+            {
+                new(Color.Parse("#16FFFFFF"), 0),
+                new(Color.Parse("#09FFFFFF"), .45),
+                new(Colors.Transparent, 1)
+            }
+        };
+        ctx.FillRectangle(spot, area);
     }
 
     private static void AddHaze(DrawingContext ctx, double w, double h, double strength)
@@ -587,16 +552,6 @@ public sealed class TabBackground : Control
         }
     }
 
-    private static void SoftGlow(DrawingContext ctx, double w, double h, double cx, double cy, double rx, double ry, int r, int g, int b)
-    {
-        for (int i = 5; i >= 1; i--)
-        {
-            double t = i / 5.0;
-            var alpha = (byte)(26 * (1 - t) + 5);
-            ctx.DrawEllipse(new SolidColorBrush(Color.FromArgb(alpha, (byte)r, (byte)g, (byte)b)), null,
-                new Point(w * cx, h * cy), w * rx * t, h * ry * t);
-        }
-    }
 }
 
 /// <summary>Animated audio spectrum visualizer used by the music player.</summary>

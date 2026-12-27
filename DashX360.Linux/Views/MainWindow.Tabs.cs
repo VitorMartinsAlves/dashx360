@@ -12,8 +12,10 @@ namespace DashX360.Linux.Views;
 public sealed partial class MainWindow
 {
     private OverlayBase? _activeOverlay => _overlay;
-    private const double GridX = 225;
-    private const double GridY = 178;
+    private const double GridX = 224;
+    private const double GridY = 31;
+    private const double PreviewWidth = 104;
+    private int _tabTransition;
 
     private void BuildTabViews()
     {
@@ -44,12 +46,38 @@ public sealed partial class MainWindow
     {
         var (finalTitle, finalSub, finalImage, zoom, ox, oy) = ResolveTile(tab, key, title, subtitle ?? "", image, offsetX, offsetY);
         var tileColor = Ui.AccentColor(_store.Settings.DashboardTileColor);
+        string? iconPath = $"{tab}.{key}" switch
+        {
+            "home.open-tray" => "Assets/Misc/disc-tray.png",
+            "home.pins" => "Assets/Misc/pin.png",
+            "social.friends" => "Assets/Tiles/Social/friends.png",
+            "social.themes" => "Assets/Misc/SettingsIcons/preferences.png",
+            "social.signin" => "Assets/Tiles/Social/sign_in_or_out.png",
+            "games.mygames" => "Assets/Tiles/Marketplace/mygames.png",
+            "games.marketplace" => "Assets/Tiles/Marketplace/game_marketplace.png",
+            "video.apps" => "Assets/Tiles/Marketplace/my_video_apps_custom.png",
+            "video.marketplace" => "Assets/Tiles/Marketplace/video_marketplace.png",
+            "music.player" => "Assets/Misc/music.png",
+            "music.marketplace" => "Assets/Tiles/Marketplace/music_marketplace.png",
+            "apps.browse" => "Assets/Tiles/Marketplace/apps_marketplace.png",
+            "settings.console" => "Assets/Misc/SettingsIcons/system.png",
+            "settings.customize" => "Assets/Misc/SettingsIcons/preferences.png",
+            "settings.profile" => "Assets/Misc/SettingsIcons/account.png",
+            "settings.account" => "Assets/Misc/SettingsIcons/account.png",
+            "settings.kinect" => "Assets/Misc/SettingsIcons/kinect.png",
+            "settings.privacy" => "Assets/Misc/SettingsIcons/privacy.png",
+            "settings.family" => "Assets/Misc/SettingsIcons/family.png",
+            "settings.power" => "Assets/Misc/SettingsIcons/turnoff.png",
+            _ => null
+        };
         var visual = new MetroTileVisual
         {
             Title = finalTitle,
             Subtitle = finalSub,
             ImagePath = finalImage,
             Icon = icon,
+            IconPath = iconPath,
+            IconSourceRect = tab == "home" && key == "pins" ? new Rect(574, 274, 392, 392) : null,
             BrandText = brand,
             IsGreen = green,
             TileColor = tileColor,
@@ -60,11 +88,14 @@ public sealed partial class MainWindow
             ImageOffsetY = oy,
             TitleSize = titleSize
         };
+        var scale = new ScaleTransform(1, 1);
         var button = new TileButton(visual, Brushes.Transparent, 0, null, 0, true)
         {
             Key = $"{tab}.{key}",
             DesignBounds = new Rect(x, y, w, h),
-            OnFocus = () => { if (group.Current != null && group.Current != group.Items.FirstOrDefault(t => t.Key == $"{tab}.{key}")) { /* resolved below */ } }
+            SoftFocus = true,
+            RenderTransform = scale,
+            RenderTransformOrigin = new RelativePoint(.5, .5, RelativeUnit.Relative)
         };
         button.OnFocus = () => group.FocusItem(button);
         button.Activated = () =>
@@ -80,9 +111,25 @@ public sealed partial class MainWindow
         button.FocusVisualChanged = focused =>
         {
             if (focused) { _lastActivity = DateTimeOffset.Now; }
+            button.ZIndex = focused ? 5 : 0;
+            button.BorderBrush = focused ? Brushes.White : Brushes.Transparent;
+            button.BorderThickness = focused ? new Thickness(2) : new Thickness(0);
+            var from = scale.ScaleX;
+            Anim.Run(155, progress =>
+            {
+                if (button.IsFocused == focused)
+                    scale.ScaleX = scale.ScaleY = from + ((focused ? 1.07 : 1) - from) * progress;
+            });
         };
         group.Add(tile);
-        Ui.Place(tile, GridX + x, GridY + y, w, h);
+        var origin = tab switch
+        {
+            "games" => new Point(258, 74),
+            "video" => new Point(236, 73),
+            "music" or "apps" => new Point(236, 76),
+            _ => new Point(GridX, GridY)
+        };
+        Ui.Place(tile, origin.X + x, origin.Y + y, w, h);
         canvas.Children.Add(tile);
         return tile;
     }
@@ -139,10 +186,10 @@ public sealed partial class MainWindow
     // ---------- Tab chrome / switching ----------
     public void ApplyTabChrome(int tab, bool silent)
     {
+        _tabTransition++;
         _tab = Math.Clamp(tab, 0, 7);
         for (int i = 0; i < 8; i++)
         {
-            _tabViews[i].IsVisible = i == _tab;
             bool active = i == _tab && !WantsBlades;
             _tabTexts[i].Foreground = active ? Brushes.White : Ui.B("#66FFFFFF");
             if (_tabTexts[i].RenderTransform is ScaleTransform st)
@@ -152,6 +199,7 @@ public sealed partial class MainWindow
             }
             _tabLabels[i].IsVisible = !WantsBlades;
         }
+        LayoutMetroPreviews();
         UpdateBackground();
         _plainHeaderState.IsVisible = !WantsBlades && !_showStats;
         _statsState.IsVisible = !WantsBlades && _showStats;
@@ -166,6 +214,36 @@ public sealed partial class MainWindow
             Anim.Run(240, t => _bgHost.Opacity = 0.35 + 0.65 * t);
         }
         UpdateFooter();
+    }
+
+    private void LayoutMetroPreviews()
+    {
+        for (int i = 0; i < _tabViews.Length; i++)
+        {
+            var view = _tabViews[i];
+            int distance = i - _tab;
+            view.IsVisible = Math.Abs(distance) <= 1;
+            view.IsHitTestVisible = distance == 0;
+            view.RenderTransform = null;
+            view.Opacity = distance == 0 ? 1 : .36;
+            view.ZIndex = distance == 0 ? 0 : 1;
+            if (distance is not (-1 or 1))
+            {
+                view.Clip = null;
+                Ui.Place(view, 0, 0);
+                continue;
+            }
+            double crop = distance < 0 ? i switch
+            {
+                7 => 954, 3 or 5 or 6 => 938, 4 => 913, _ => 910
+            } : i switch
+            {
+                0 => 198, 4 when _tab == 3 => 198, 3 when _tab == 2 => 198,
+                5 or 6 when _tab is 4 or 5 => 206, 4 => 258, 3 or 5 or 6 => 236, _ => 224
+            };
+            view.Clip = new RectangleGeometry(new Rect(crop, 0, PreviewWidth, 502));
+            Ui.Place(view, (distance < 0 ? 0 : 1280 - PreviewWidth) - crop, 0);
+        }
     }
 
     public void SwitchTab(int index, bool silent = false)
@@ -184,28 +262,41 @@ public sealed partial class MainWindow
             _tabFocus[_tab]?.MoveOrActivate(DashboardAction.Accept);
             return;
         }
+        SaveCurrentTabFocus();
+        _tabFocus[prev].Current?.SetFocusState(false);
         if (!silent)
         {
-            int delta = index - prev;
             if (_store.Settings.DashboardSounds.Equals("Blades", StringComparison.OrdinalIgnoreCase))
                 _audio.Play(index == 7 ? "tab-switch-4" : "tab");
             else
                 _audio.Play(index > prev ? "page-right" : "page-left");
-            _contentHost.Opacity = 0.25;
-            var tt = new TranslateTransform(delta >= 0 ? 28 : -28, 0);
-            _contentHost.RenderTransform = tt;
-            Anim.Run(230, t =>
-            {
-                _contentHost.Opacity = 0.25 + 0.75 * t;
-                tt.X = (delta >= 0 ? 28 : -28) * (1 - t);
-            });
-        }
-        else
-        {
-            _contentHost.Opacity = 1;
-            _contentHost.RenderTransform = null;
         }
         ApplyTabChrome(index, silent);
+        if (!silent)
+        {
+            int transition = _tabTransition;
+            var outgoing = _tabViews[prev];
+            var incoming = _tabViews[index];
+            int offset = index > prev ? 1280 : -1280;
+            var departure = new TranslateTransform();
+            var arrival = new TranslateTransform(offset, 0);
+            outgoing.IsVisible = true;
+            outgoing.Clip = null;
+            outgoing.Opacity = 1;
+            outgoing.ZIndex = 0;
+            Ui.Place(outgoing, 0, 0);
+            outgoing.RenderTransform = departure;
+            incoming.RenderTransform = arrival;
+            Anim.Run(420, progress =>
+            {
+                if (_tabTransition != transition) return;
+                departure.X = -offset * progress;
+                arrival.X = offset * (1 - progress);
+            }, () =>
+            {
+                if (_tabTransition == transition) LayoutMetroPreviews();
+            }, Anim.EaseInOut);
+        }
     }
 
     private void SaveCurrentTabFocus()
@@ -219,68 +310,42 @@ public sealed partial class MainWindow
     {
         var canvas = NewTabCanvas();
         // "bing" wordmark
-        var bing = Ui.ShadowTx("bing", 64, Brushes.White, FontWeight.Light, Color.FromArgb(110, 0, 0, 0), null, TextAlignment.Left);
-        Ui.Place(bing, 164, 332, 160, 80);
+        var bing = Ui.ShadowTx("bing", 44, Brushes.White, FontWeight.Light);
+        Ui.Place(bing, 198, 148, 160, 60);
         canvas.Children.Add(bing);
 
         // Search field rendered as one large focusable tile
         var fieldVisual = new BingSearchVisual();
         var tile = new TileButton(fieldVisual, Brushes.Transparent, 0, null, 0, true)
         {
-            DesignBounds = new Rect(0, 0, 806, 86)
+            DesignBounds = new Rect(377, 134, 585, 92)
         };
         tile.OnFocus = () => group.FocusItem(tile);
         tile.Activated = () => { if (!TryLaunchTileOverride("bing.search")) OpenSearch(""); };
         group.Add(tile);
-        Ui.Place(tile, 305, 326, 806, 86);
+        Ui.Place(tile, 377, 134, 585, 92);
         // TileButton draw white border when focused; default field border drawn inside BingSearchVisual.
         canvas.Children.Add(tile);
 
-        // Quick suggestion chips
-        var suggestions = new[] { "Halo 4", "Forza Horizon", "Xbox 360 dashboard", "Music visualizer" };
-        double sx = 306;
-        foreach (var s in suggestions)
-        {
-            var query = s;
-            var chip = BuildSuggestionChip(s, () => { if (!TryLaunchTileOverride("bing.search")) OpenSearch(query); });
-            Ui.Place(chip, sx, 430, EstimateChipWidth(s), 36);
-            canvas.Children.Add(chip);
-            sx += EstimateChipWidth(s) + 14;
-        }
-        var hint = Ui.ShadowTx("Search the web with Bing — press A to open the on-screen keyboard", 17, Ui.B("#D9FFFFFF"));
-        Ui.Place(hint, 306, 475, 700, 25);
+        var hint = Ui.ShadowTx("Search Xbox for games, movies, music and apps", 19, Ui.B("#BFFFFFFF"), FontWeight.Light);
+        Ui.Place(hint, 378, 104, 585, 26);
         canvas.Children.Add(hint);
         return canvas;
-    }
-
-    private static double EstimateChipWidth(string text) => Math.Max(90, text.Length * 9.6 + 36);
-
-    private TileButton BuildSuggestionChip(string text, Action click)
-    {
-        var label = Ui.Tx(text, 16, Brushes.White, FontWeight.Normal);
-        var btn = new TileButton(new Border { Child = label, Padding = new Thickness(18, 0), Background = Ui.B("#33000000"), BorderBrush = Ui.B("#55FFFFFF"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18) }, Brushes.Transparent, 18, null, 0, false)
-        {
-            Activated = click
-        };
-        btn.SetFocusState(false);
-        btn.PointerEntered += (_, _) => btn.Background = Ui.B("#44FFFFFF");
-        btn.PointerExited += (_, _) => btn.Background = Brushes.Transparent;
-        return btn;
     }
 
     // ---------- Home ----------
     private Canvas BuildHomeTab(FocusGroup group)
     {
         var c = NewTabCanvas();
-        AddTile(group, c, "home", "open-tray", "Open Tray", 0, 0, 177, 122, OpenTray, icon: "tray", green: true, details: OpenTrayDetails);
-        AddTile(group, c, "home", "pins", "My Pins", 0, 123, 177, 122, () => OpenMyGames("favorites"), icon: "pin", green: true);
-        AddTile(group, c, "home", "recent", "Recent", 0, 246, 177, 122, () => OpenMyGames("recent"), icon: "clock", green: true);
-        AddTile(group, c, "home", "halo", "Halo 4", 179, 0, 423, 242, () => OpenDetailsByTitle("Halo Reach", "Halo 4"), image: "Assets/Tiles/halo4home.jpg", details: () => OpenDetailsByTitle("Halo Reach", "Halo 4"));
-        AddTile(group, c, "home", "dexter", "Dexter", 179, 244, 210, 124, () => { SwitchTab(3); }, image: "Assets/Tiles/dexterhome.jpg");
-        AddTile(group, c, "home", "maroon5", "Maroon 5", 391, 244, 211, 124, OpenMusicPlayer, image: "Assets/Tiles/maroon5home.jpg");
-        AddTile(group, c, "home", "kinect", "Kinect Central", 604, 0, 160, 122, () => OpenDetailsByTitle("Forza Horizon", "Kinect Central"), image: "Assets/Tiles/dancecentralhome.jpg", offsetY: -0.25);
-        AddTile(group, c, "home", "sports", "Sports", 604, 123, 160, 122, () => { SwitchTab(3); }, image: "Assets/Tiles/espn.jpg");
-        AddTile(group, c, "home", "youtube", "YouTube", 604, 246, 160, 122, () => OpenSearch(""), image: "Assets/Tiles/youtubehome.jpg");
+        AddTile(group, c, "home", "open-tray", "Open Tray", 0, 0, 185, 131, OpenTray, icon: "tray", green: true, details: OpenTrayDetails);
+        AddTile(group, c, "home", "pins", "My Pins", 0, 133, 185, 131, () => OpenMyGames("favorites"), icon: "pin", green: true);
+        AddTile(group, c, "home", "recent", "Recent", 0, 266, 185, 131, () => OpenMyGames("recent"), icon: "clock", green: true);
+        AddTile(group, c, "home", "halo", "Halo 4", 187, 0, 466, 263, () => OpenDetailsByTitle("Halo 4", "Halo 4"), image: "Assets/Tiles/halo4home.jpg", details: () => OpenDetailsByTitle("Halo 4", "Halo 4"));
+        AddTile(group, c, "home", "dexter", "Dexter", 187, 265, 231, 133, () => SwitchTab(3), image: "Assets/Tiles/dexterhome.jpg");
+        AddTile(group, c, "home", "maroon5", "Maroon 5", 420, 265, 233, 133, OpenMusicPlayer, image: "Assets/Tiles/maroon5home.jpg");
+        AddTile(group, c, "home", "kinect", "Kinect Central", 655, 0, 179, 131, () => OpenDetailsByTitle("Forza Horizon", "Kinect Central"), image: "Assets/Tiles/dancecentralhome.jpg", offsetY: -0.25);
+        AddTile(group, c, "home", "sports", "Sports", 655, 133, 179, 131, () => SwitchTab(3), image: "Assets/Tiles/espn.jpg");
+        AddTile(group, c, "home", "youtube", "YouTube", 655, 266, 179, 131, () => OpenAppLink("YouTube", "https://www.youtube.com/"), image: "Assets/Tiles/youtubehome.jpg");
         return c;
     }
 
@@ -288,19 +353,42 @@ public sealed partial class MainWindow
     private Canvas BuildSocialTab(FocusGroup group)
     {
         var c = NewTabCanvas();
-        AddTile(group, c, "social", "friends", "Friends", 0, 0, 177, 122, () => OpenGuide("friends"), icon: "friends", green: true,
+        AddTile(group, c, "social", "friends", "Friends", 0, 0, 177, 122, () => OpenGuide("friends"), icon: "friends", green: true, titleSize: 13,
             details: () => OpenGuide("friends"));
-        AddTile(group, c, "social", "messages", "Messages", 0, 123, 177, 122, () => OpenGuide("messages"), icon: "chat", green: true);
-        AddTile(group, c, "social", "signin", "Sign In / Out", 0, 246, 177, 122, OpenProfileEditor, icon: "person", green: true);
-        AddTile(group, c, "social", "join", "Join the fun", 179, 0, 404, 368, () => OpenGuide("friends"), image: "Assets/Tiles/Social/join_the_fun_text.png");
-        AddTile(group, c, "social", "party", "Party", 585, 0, 190, 120, () => OpenGuide("party"), icon: "controller", green: true);
-        AddTile(group, c, "social", "achievements", "Achievements", 585, 123, 190, 121, () => OpenGuide("achievements"), icon: "trophy", green: true);
-        AddTile(group, c, "social", "themes", "Profile & Themes", 585, 246, 190, 122, OpenProfileEditor, icon: "photo", green: true);
+        AddTile(group, c, "social", "themes", "Themes", 0, 123, 177, 122, OpenThemePicker, icon: "photo", green: true, titleSize: 13);
+        AddTile(group, c, "social", "signin", "Sign in or Out", 0, 246, 177, 122, OpenProfileEditor, icon: "person", green: true, titleSize: 13);
         var avatars = Ui.Img("Assets/Tiles/Social/transparent_avatars.png", Stretch.Uniform);
         avatars.Opacity = 0.95;
-        Ui.Place(avatars, 804, 100, 330, 280);
+        Ui.Place(avatars, GridX + 219, GridY + 87, 300, 256);
         avatars.IsHitTestVisible = false;
         c.Children.Add(avatars);
+        if (avatars.Source == null)
+        {
+            var community = new CustomControl
+            {
+                IsHitTestVisible = false,
+                RenderAction = (ctx, w, h) =>
+                {
+                    if (w < 300 || h < 130) return;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        double x = 55 + i * 95;
+                        IconRenderer.Draw(ctx, "person", x, h * .48, 66, Ui.B("#DADFE0"));
+                        Draw.TextAt(ctx, i == 0 ? Store.Profile.Gamertag : Store.Friends.Friends.ElementAtOrDefault(i - 1)?.Gamertag ?? "", x - 45, h * .79, 12, Brushes.White, maxWidth: 90, align: TextAlignment.Center);
+                    }
+                }
+            };
+            Ui.Place(community, GridX + 215, GridY + 20, 420, 290);
+            c.Children.Add(community);
+        }
+        var promo = BitmapCache.Get("Assets/Tiles/Social/join_the_fun_text.png");
+        if (promo != null && promo.PixelSize.Width >= 1076 && promo.PixelSize.Height >= 696)
+        {
+            var art = new CustomControl { IsHitTestVisible = false, Opacity = .82,
+                RenderAction = (ctx, w, h) => ctx.DrawImage(promo, new Rect(294, 102, 782, 594), new Rect(0, 0, w, h)) };
+            Ui.Place(art, GridX + 535, GridY + 78, 230, 168);
+            c.Children.Add(art);
+        }
         return c;
     }
 
