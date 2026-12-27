@@ -1,7 +1,7 @@
 # Run makepkg from DashX360.Linux/packaging in a checkout.
 pkgname=dashx360
 pkgver=1.3.1
-pkgrel=1
+pkgrel=2
 pkgdesc='Native DashX360 dashboard with Metro and Blades modes'
 arch=('x86_64')
 url='https://github.com/VitorMartinsAlves/dashx360'

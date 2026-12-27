@@ -31,6 +31,17 @@ e defina `DASHX360_APP_DIR` para o diretório que contém essa pasta.
 `-p:UseLocalDashboardAssets=true` também permite copiar os assets e a biblioteca
 de demonstração para um build local.
 
+Para comparar com o [projeto original](https://github.com/ZivvoZ/dashx360), a
+partir da raiz do checkout:
+
+```sh
+DASHX360_APP_DIR="$PWD" dotnet run --project DashX360.Linux -- --no-boot
+```
+
+O arquivo `metropreview.png` mostra um tema personalizado. O wallpaper da
+captura não está disponível como arte separada no repositório; o modo padrão
+usa o gradiente de `themes/MetroTheme.xaml`.
+
 Use direcional ou analógico esquerdo para navegar, **A** para selecionar,
 **B** para voltar, **LB/RB** para alternar abas, **Y** para buscar
 e **View + Menu** para abrir o guia. No teclado: setas, Enter, Esc,
