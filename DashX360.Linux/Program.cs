@@ -1,13 +1,16 @@
 using Avalonia;
+using DashX360.Linux.Services;
 
 namespace DashX360.Linux;
 
 internal static class Program
 {
     [STAThread]
-    public static void Main(string[] args)
+    public static int Main(string[] args)
     {
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        if (args.FirstOrDefault() == "--avatar-editor-host")
+            return AvatarEditorHost.Run();
+        return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 
     public static AppBuilder BuildAvaloniaApp()

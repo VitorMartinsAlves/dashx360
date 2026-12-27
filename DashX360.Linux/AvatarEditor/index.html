@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src https://360sona.com; connect-src https://360sona.com; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<title>Avatar Editor</title>
+<style>/*EDITOR_CSS*/</style>
+</head>
+<body>
+<main id="screen" data-mode="home">
+    <header><h1 id="heading">Avatar Editor</h1><p id="subheading"></p></header>
+    <div id="stage"><div id="camera-guide" aria-hidden="true"></div></div>
+    <section id="options" aria-label="Avatar options"></section>
+    <p id="notice" role="status" aria-live="polite"></p>
+    <footer id="prompts"></footer>
+    <a id="credit" href="https://360sona.com" tabindex="-1">Powered by 360sona</a>
+</main>
+<script>
+"use strict";
+const configuration = /*EDITOR_OPTIONS*/;
+/*EDITOR_JS*/
+</script>
+</body>
+</html>

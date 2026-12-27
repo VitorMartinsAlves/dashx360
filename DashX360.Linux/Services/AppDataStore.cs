@@ -165,6 +165,42 @@ public sealed class AppDataStore
 
     public void SaveSettings() => Jsons.WriteFile(SettingsPath, Settings);
     public void SaveProfile() => Jsons.WriteFile(ProfilePath, Profile);
+
+    internal void SaveAvatar(AvatarEditorResult avatar)
+    {
+        if (!AvatarEditorHost.IsManifest(avatar.Manifest))
+            throw new InvalidDataException("Invalid 360sona avatar.");
+
+        var profile = Profile;
+        var previousManifest = profile.AvatarManifest;
+        var previousPortrait = profile.AvatarPortrait;
+        var previousPicture = profile.GamerPicturePath;
+        string? newPicture = null;
+        try
+        {
+            if (avatar.Gamerpic != null)
+            {
+                var image = AvatarEditorHost.DecodePng(avatar.Gamerpic)
+                    ?? throw new InvalidDataException("Invalid gamer picture.");
+                newPicture = Path.Combine(AppPaths.ProfilePicturesFolder, $"avatar-{Guid.NewGuid():N}.png");
+                File.WriteAllBytes(newPicture, image);
+                profile.GamerPicturePath = newPicture;
+            }
+            profile.AvatarManifest = avatar.Manifest;
+            profile.AvatarPortrait = AvatarEditorHost.DecodePng(avatar.Portrait) != null ? avatar.Portrait :
+                previousManifest == avatar.Manifest ? previousPortrait : null;
+            if (!Jsons.WriteFile(ProfilePath, profile))
+                throw new IOException("Could not write the profile.");
+        }
+        catch
+        {
+            profile.AvatarManifest = previousManifest;
+            profile.AvatarPortrait = previousPortrait;
+            profile.GamerPicturePath = previousPicture;
+            if (newPicture != null) File.Delete(newPicture);
+            throw;
+        }
+    }
     public void SaveLibrary() => Jsons.WriteFile(LibraryPath, Library);
     public void SaveFriends() => Jsons.WriteFile(FriendsPath, Friends);
     public void SaveAll() { SaveSettings(); SaveProfile(); SaveLibrary(); SaveFriends(); }

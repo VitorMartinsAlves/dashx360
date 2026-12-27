@@ -16,6 +16,8 @@ public sealed partial class MainWindow
     private const double GridY = 31;
     private const double PreviewWidth = 104;
     private int _tabTransition;
+    private MetroTileVisual? _socialAvatar;
+    private string? _socialPortrait;
 
     private void BuildTabViews()
     {
@@ -88,6 +90,13 @@ public sealed partial class MainWindow
             ImageOffsetY = oy,
             TitleSize = titleSize
         };
+        if (tab == "social" && key == "avatar")
+        {
+            _socialAvatar?.Portrait?.Dispose();
+            _socialAvatar = visual;
+            _socialPortrait = null;
+            RefreshSocialAvatar();
+        }
         var scale = new ScaleTransform(1, 1);
         var button = new TileButton(visual, Brushes.Transparent, 0, null, 0, true)
         {
@@ -386,10 +395,32 @@ public sealed partial class MainWindow
         {
             var art = new CustomControl { IsHitTestVisible = false, Opacity = .82,
                 RenderAction = (ctx, w, h) => ctx.DrawImage(promo, new Rect(294, 102, 782, 594), new Rect(0, 0, w, h)) };
-            Ui.Place(art, GridX + 535, GridY + 78, 230, 168);
+            Ui.Place(art, GridX + 535, GridY + 40, 230, 168);
             c.Children.Add(art);
         }
+        AddTile(group, c, "social", "avatar", "Customize Avatar", 535, 219, 230, 149,
+            OpenAvatarEditor, icon: "person", green: true, titleSize: 16);
         return c;
+    }
+
+    private void RefreshSocialAvatar()
+    {
+        var portrait = _store.Profile.AvatarPortrait;
+        if (_socialAvatar == null || _socialPortrait == portrait) return;
+        _socialPortrait = portrait;
+        var previous = _socialAvatar.Portrait;
+        _socialAvatar.Portrait = null;
+        try
+        {
+            if (AvatarEditorHost.DecodePng(portrait) is { } png)
+            {
+                using var stream = new MemoryStream(png);
+                _socialAvatar.Portrait = new Avalonia.Media.Imaging.Bitmap(stream);
+            }
+        }
+        catch (Exception error) { AppLog.Error("Read avatar portrait", error); }
+        finally { previous?.Dispose(); }
+        _socialAvatar.InvalidateVisual();
     }
 
     // ---------- Video ----------

@@ -121,8 +121,9 @@ public sealed class ControllerService : IDisposable
         _timer.Stop();
     }
 
-    private void Tick()
+    internal void Tick()
     {
+        if (!_initialized) return;
         try
         {
             SDL_PumpEvents();

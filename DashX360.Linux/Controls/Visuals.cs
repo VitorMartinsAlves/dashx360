@@ -339,6 +339,7 @@ public static class IconRenderer
 
 public sealed class MetroTileVisual : Control
 {
+    public Avalonia.Media.Imaging.Bitmap? Portrait { get; set; }
     public string Title { get; set; } = "";
     public string Subtitle { get; set; } = "";
     public string? ImagePath { get; set; }
@@ -367,6 +368,12 @@ public sealed class MetroTileVisual : Control
         if (IsGreen)
         {
             ctx.FillRectangle(Ui.B(TileColor), area);
+            if (Portrait != null)
+            {
+                Draw.DrawImageContain(ctx, Portrait, new Rect(0, 6, w, h - 31));
+                DrawTitle(ctx, w, h, Brushes.White, true);
+                return;
+            }
             var icon = BitmapCache.Get(IconPath);
             double iconSize = Math.Min(81, Math.Min(w, h) * .53);
             double centerY = h * .5 - 9;

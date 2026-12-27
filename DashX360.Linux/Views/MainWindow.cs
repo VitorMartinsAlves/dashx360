@@ -426,6 +426,7 @@ public sealed partial class MainWindow : Window
                 case "settings": SwitchTab(7); break;
                 case "themes": OpenThemePicker(); break;
                 case "profile": OpenProfileEditor(); break;
+                case "avatar": OpenAvatarEditor(); break;
                 case "search": OpenSearch(""); break;
                 case "addgame": OpenAddGame(); break;
             }
@@ -447,6 +448,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         _closingDone = true;
+        _avatarEditor?.Cancel();
         try { _clock.Stop(); } catch { }
         try { _controller.Dispose(); } catch { }
         try { _boot?.Cancel(); } catch { }
@@ -488,7 +490,7 @@ public sealed partial class MainWindow : Window
     {
         Dispatcher.UIThread.Post(() =>
         {
-            if (_closingDone || !IsActive) return;
+            if (_closingDone || _avatarEditor != null || !IsActive) return;
             MarkActivity();
             DispatchAction(action);
         });
@@ -520,6 +522,7 @@ public sealed partial class MainWindow : Window
     // ---------- Input ----------
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
+        if (_avatarEditor != null) return;
         if (!_revealed)
         {
             if (_boot != null && e.Key is Key.Enter or Key.Space or Key.Escape or Key.Back)

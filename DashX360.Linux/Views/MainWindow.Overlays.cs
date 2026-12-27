@@ -15,6 +15,7 @@ public sealed partial class MainWindow
     private readonly List<Border> _toasts = new();
     private readonly List<OverlayBase> _overlayStack = new();
     private bool _exitConfirmed;
+    private CancellationTokenSource? _avatarEditor;
     private ConfirmOverlay? _exitPrompt;
     public SteamLibraryScanner Scanner => _scanner;
     public ImportExportService ImportExport => _io;
@@ -92,6 +93,7 @@ public sealed partial class MainWindow
         if (_showStats) RebuildStatsState();
         _bg?.InvalidateVisual();
         _blades?.RefreshProfile();
+        RefreshSocialAvatar();
     }
 
     public void ShowConfirm(string title, string message, string confirmLabel, Action onConfirm, bool destructive = false)
@@ -107,6 +109,37 @@ public sealed partial class MainWindow
     public void OpenGameDetails(GameMetadata game) => OpenOverlay(new GameDetailsOverlay(this, game));
     public void OpenMusicPlayer() => OpenOverlay(new MusicPlayerOverlay(this));
     public void OpenProfileEditor() => OpenOverlay(new ProfileEditorOverlay(this));
+    public void OpenAvatarEditor() => _ = EditAvatarAsync();
+
+    private async Task EditAvatarAsync()
+    {
+        if (_avatarEditor != null || _closingDone) return;
+        using var lifetime = new CancellationTokenSource();
+        _avatarEditor = lifetime;
+        try
+        {
+            var result = await AvatarEditorHost.OpenAsync(new(
+                _store.Profile.AvatarManifest ?? "", WindowState == WindowState.FullScreen,
+                _store.Settings.EnableControllerInput), lifetime.Token);
+            if (lifetime.IsCancellationRequested || result == null) return;
+            _store.SaveAvatar(result);
+            if (_overlay is ProfileEditorOverlay editor) editor.RefreshGamerPicture();
+            RefreshHeaderProfile();
+            PlaySound("select");
+            ShowToast("Avatar saved", _store.Profile.Gamertag, "check");
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            AppLog.Error("Avatar Editor", error);
+            if (!_closingDone) ShowToast("Avatar Editor", error.Message, "warning");
+        }
+        finally
+        {
+            _avatarEditor = null;
+            if (!_closingDone) MarkActivity();
+        }
+    }
     public void OpenThemePicker() => OpenOverlay(new ThemePickerOverlay(this));
     public void OpenCustomizer() => OpenOverlay(new DashboardCustomizerOverlay(this));
     public void OpenSearch(string initial = "") => OpenOverlay(new SearchOverlay(this, initial));

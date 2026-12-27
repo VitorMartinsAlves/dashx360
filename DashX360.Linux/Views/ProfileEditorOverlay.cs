@@ -12,7 +12,7 @@ public sealed class ProfileEditorOverlay : FieldOverlayBase
     private static readonly string[] Statuses = { "Online", "Away", "Busy", "Offline" };
 
     private readonly string _initialGamertag;
-    private readonly string _initialPicture;
+    private string _initialPicture;
     private string _gamertag;
     private string _name;
     private string _motto;
@@ -179,12 +179,22 @@ public sealed class ProfileEditorOverlay : FieldOverlayBase
 
         form.AddButton("Change Gamer Picture", "photo", () => _ = PickPictureAsync(),
             subtitle: "Choose a PNG, JPG, WebP, or BMP image", value: "Choose…", chevron: true, height: 58);
+        form.AddButton("Avatar", "person", Shell.OpenAvatarEditor,
+            subtitle: "Customize your Xbox 360 avatar", value: "Edit…", chevron: true, height: 58);
 
         form.AddButton("Save Profile", "check", SaveProfile,
             subtitle: "Apply your changes across the dashboard", value: "Save", chevron: false, height: 58,
             configure: v => v.Accent = Color.FromRgb(4, 150, 34));
         form.AddButton("Cancel", "close", () => Shell.CloseOverlay(),
             subtitle: "Discard changes and return", height: 58);
+    }
+
+    internal void RefreshGamerPicture()
+    {
+        var picture = Shell.Store.Profile.GamerPicturePath;
+        if (_picturePath == _initialPicture) _picturePath = picture;
+        _initialPicture = picture;
+        RefreshPreviewAvatar();
     }
 
     private string FormatScore()

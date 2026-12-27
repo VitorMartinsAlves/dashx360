@@ -591,6 +591,8 @@ public sealed class ImportExportService
             {
                 Gamertag = _store.Profile.Gamertag,
                 Name = _store.Profile.Name,
+                AvatarManifest = _store.Profile.AvatarManifest,
+                AvatarPortrait = _store.Profile.AvatarPortrait,
                 GamerPicturePath = _store.Profile.GamerPicturePath,
                 Gamerscore = _store.Profile.Gamerscore,
                 OnlineStatus = _store.Profile.OnlineStatus,
@@ -682,6 +684,11 @@ public sealed class ImportExportService
             p.Motto = bp.Motto ?? p.Motto;
             p.Location = bp.Location ?? p.Location;
             p.Description = bp.Description ?? p.Description;
+            if (AvatarEditorHost.IsManifest(bp.AvatarManifest))
+            {
+                p.AvatarManifest = bp.AvatarManifest;
+                p.AvatarPortrait = AvatarEditorHost.DecodePng(bp.AvatarPortrait) != null ? bp.AvatarPortrait : null;
+            }
             if (!string.IsNullOrWhiteSpace(bp.GamerPictureBase64))
             {
                 try

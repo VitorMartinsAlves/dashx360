@@ -49,6 +49,8 @@ public sealed class GameLibrary
 
 public sealed class Profile
 {
+    public string? AvatarManifest { get; set; }
+    public string? AvatarPortrait { get; set; }
     public string Gamertag { get; set; } = "MetroPilot";
     public string Name { get; set; } = "(No name)";
     public string GamerPicturePath { get; set; } = "Assets/Profile/profilepicture.jpg";
@@ -212,6 +214,8 @@ public sealed class DashboardBackupTileImage
 
 public sealed class DashboardBackupProfile
 {
+    public string? AvatarManifest { get; set; }
+    public string? AvatarPortrait { get; set; }
     public string Gamertag { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string GamerPicturePath { get; set; } = string.Empty;
