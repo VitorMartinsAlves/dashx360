@@ -17,6 +17,20 @@ Um AppImage seria útil fora do Arch, mas exigiria um build autocontido de .NET,
 testes em outras distribuições e uma decisão sobre FUSE ou modo extraído.
 Não há AppImage publicado.
 
+## Editor de avatares
+
+Abra **Social → Customize Avatar** ou **Edit Profile → Avatar**. No CachyOS e
+no Arch, o editor usa `webkit2gtk-4.1` com WebGL 2. Ele abre em uma janela do
+DashX360, sem depender do Chrome. A conexão com o [360sona](https://360sona.com/)
+carrega o catálogo, as animações e os modelos, sem exigir conta ou chave.
+
+Use **A** para selecionar e **B** para voltar. **X** troca as sugestões iniciais
+ou abre as cores disponíveis; em **Take Gamerpic**, **X** troca a pose, **Y**
+troca o fundo e **LB/RB** ajustam o enquadramento. No teclado, use as setas,
+Enter, Esc, X, Y e Page Up/Down. **Save and Exit** grava o avatar no perfil
+local e aplica a foto, se você tirou uma. O backup do dashboard leva o avatar
+e a foto do perfil.
+
 ## Desenvolvimento
 
 ```sh
