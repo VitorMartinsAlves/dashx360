@@ -398,7 +398,7 @@ public sealed partial class MainWindow
             Ui.Place(art, GridX + 535, GridY + 40, 230, 168);
             c.Children.Add(art);
         }
-        AddTile(group, c, "social", "avatar", "Customize Avatar", 535, 219, 230, 149,
+        AddTile(group, c, "social", "avatar", "Customize Avatar", 598, 219, 167, 149,
             OpenAvatarEditor, icon: "person", green: true, titleSize: 16);
         return c;
     }
